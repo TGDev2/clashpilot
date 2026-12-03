@@ -24,6 +24,10 @@ of its plans: without `base`, every answer is the one of the main village.
 typed stock and income or assumes the player farms each payment in time, within the storage caps.
 The recommendations of an `on_demand` plan carry the cost of each start and `farm_targets`: what to
 farm for the payments of the current session, or of the next one while the player cannot act.
+
+`POST plans` takes each key of `PlanPreferences` that its body lacks from the preferences stored
+for the plan's base (E35, routers/preferences.py); a key present in the body wins, and the stored
+params are the resolved values. Without preferences, nothing changes.
 """
 
 from __future__ import annotations
@@ -70,6 +74,7 @@ from clashpilot.planning.service import (
 from clashpilot.schedule.expand import expand_windows
 from clashpilot.storage import journal as journal_store
 from clashpilot.storage import plans as store
+from clashpilot.storage import preferences as preferences_store
 from clashpilot.storage.db import open_db
 
 router = APIRouter(prefix="/api/villages", tags=["plans"])
@@ -99,21 +104,34 @@ class WarWindow(BaseModel):
         return self
 
 
-class PlanRequest(BaseModel):
+class PlanPreferences(BaseModel):
+    """The keys of `POST plans` a village may store as preferences (E35, ADR-F2): the one
+    validation of these keys, shared by `PlanRequest` and `PUT .../preferences`."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    horizon_days: int | None = Field(default=None, ge=1, le=365)
-    engine: str | None = None
-    profile: Literal["fast", "repro"] | None = None
     strategy: str | None = None
     composition: list[int] = Field(default_factory=list)
-    goal: GoalRef | None = None
-    war_windows: list[WarWindow] = Field(default_factory=list)
     critical_path: bool = False
     town_hall_skip_lanes: list[str] = Field(default_factory=list)
     composition_first: bool = False
-    base: Village = "home"
     farm_mode: FarmMode = "tracked"
+
+
+class PlanRequest(PlanPreferences):
+    horizon_days: int | None = Field(default=None, ge=1, le=365)
+    engine: str | None = None
+    profile: Literal["fast", "repro"] | None = None
+    goal: GoalRef | None = None
+    war_windows: list[WarWindow] = Field(default_factory=list)
+    base: Village = "home"
+
+
+def with_preferences(payload: PlanRequest, stored: dict[str, object]) -> PlanRequest:
+    """`payload` with each preference key its body lacks taken from `stored` (a key present in
+    the body wins, whatever its value). `stored` was validated by `PlanPreferences` on PUT."""
+    missing = {key: value for key, value in stored.items() if key not in payload.model_fields_set}
+    return payload.model_copy(update=missing) if missing else payload
 
 
 class ProofOut(BaseModel):
@@ -451,6 +469,9 @@ def _invalid_goal(error: InvalidGoalError) -> ApiError:
 
 
 def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
+    with open_db(_data_dir(request)) as connection:
+        stored = preferences_store.preferences(connection, village_id, payload.base)
+    payload = with_preferences(payload, stored)
     try:
         params = resolve_params(
             payload.horizon_days,

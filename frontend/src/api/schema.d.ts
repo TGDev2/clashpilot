@@ -385,6 +385,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/villages/{village_id}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preferences
+         * @description The stored preferences of the village and base, `{}` when there are none.
+         */
+        get: operations["get_preferences_api_villages__village_id__preferences_get"];
+        /**
+         * Put Preferences
+         * @description Replace the preferences of the village and base.
+         */
+        put: operations["put_preferences_api_villages__village_id__preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/villages/{village_id}/recommendations/now": {
         parameters: {
             query?: never;
@@ -1603,6 +1627,35 @@ export interface components {
             war_windows?: components["schemas"]["WarWindow"][];
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * PlanPreferences
+         * @description The keys of `POST plans` a village may store as preferences (E35, ADR-F2): the one
+         *     validation of these keys, shared by `PlanRequest` and `PUT .../preferences`.
+         */
+        PlanPreferences: {
+            /** Composition */
+            composition?: number[];
+            /**
+             * Composition First
+             * @default false
+             */
+            composition_first: boolean;
+            /**
+             * Critical Path
+             * @default false
+             */
+            critical_path: boolean;
+            /**
+             * Farm Mode
+             * @default tracked
+             * @enum {string}
+             */
+            farm_mode: "tracked" | "on_demand";
+            /** Strategy */
+            strategy?: string | null;
+            /** Town Hall Skip Lanes */
+            town_hall_skip_lanes?: string[];
         };
         /** PlanRequest */
         PlanRequest: {
@@ -3407,6 +3460,96 @@ export interface operations {
             };
             /** @description The engine plan is invalid (invalid_plan). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_preferences_api_villages__village_id__preferences_get: {
+        parameters: {
+            query?: {
+                /** @description The village of the plan: home or builder. */
+                base?: "home" | "builder";
+            };
+            header?: never;
+            path: {
+                village_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPreferences"];
+                };
+            };
+            /** @description Unknown village (code village_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Code invalid_request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_preferences_api_villages__village_id__preferences_put: {
+        parameters: {
+            query?: {
+                /** @description The village of the plan: home or builder. */
+                base?: "home" | "builder";
+            };
+            header?: never;
+            path: {
+                village_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPreferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPreferences"];
+                };
+            };
+            /** @description Unknown village (code village_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Code unknown_strategy or invalid_request. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
