@@ -20,6 +20,7 @@ import {
 import { fr } from "../i18n/fr";
 import { useVillage } from "../state/village";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
+import { ResourcesPanel } from "./settings/ResourcesPanel";
 
 type Kind = WeeklyWindow["kind"];
 type Mode = ScheduleProfile["policy"]["mode"];
@@ -266,7 +267,7 @@ function WindowGroup({
 }
 
 export function Settings() {
-  const { villageId } = useVillage();
+  const { villageId, base } = useVillage();
   const stored = useApi(
     () =>
       settle(() =>
@@ -478,6 +479,9 @@ export function Settings() {
             </p>
           </div>
         </form>
+        {villageId !== null && (
+          <ResourcesPanel key={`${villageId}:${base}`} villageId={villageId} />
+        )}
         <NotificationsPanel />
       </div>
     </>

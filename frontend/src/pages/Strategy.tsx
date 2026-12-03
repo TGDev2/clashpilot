@@ -1,7 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-aria-components";
-import { type ApiProblem, api, baseParams, type PlanBody, planBody, settle } from "../api/client";
+import {
+  type ApiProblem,
+  api,
+  baseParams,
+  type PlanBody,
+  type Preferences,
+  planBody,
+  settle,
+} from "../api/client";
 import { useApi } from "../api/useApi";
+import { savePreferences, usePreferences } from "../api/usePreferences";
 import { CheckboxInput, TextInput } from "../components/forms";
 import { ProblemNotice } from "../components/ProblemNotice";
 import { Button, PageTitle, Section, TextAlert } from "../components/ui";
@@ -38,14 +47,70 @@ export function Strategy() {
   const hasUnits = (parseComposition(composition)?.length ?? 0) > 0;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
   const [localError, setLocalError] = useState<string | undefined>();
   const [problem, setProblem] = useState<ApiProblem | undefined>();
+  const stored = usePreferences(villageId, base);
+  // What this page last saved, over what was read.
+  const [savedPreferences, setSavedPreferences] = useState<Preferences | undefined>();
+  const preferences = savedPreferences ?? stored.data ?? {};
+  const touched = useRef(false);
+
+  /** A change made by the player: the stored preferences no longer fill the page. */
+  function edit<T>(set: (value: T) => void): (value: T) => void {
+    return (value) => {
+      touched.current = true;
+      set(value);
+    };
+  }
+
+  // Fill the page once with the stored preferences, unless the player has started choosing.
+  useEffect(() => {
+    const data = stored.data;
+    if (data === undefined || touched.current) {
+      return;
+    }
+    setChosen(data.strategy ?? undefined);
+    setComposition((data.composition ?? []).join(", "));
+    setCriticalPath(data.critical_path === true);
+    setSkipLab((data.town_hall_skip_lanes ?? []).includes("lab"));
+    setCompositionFirst(data.composition_first === true);
+  }, [stored.data]);
+
+  /** The page's choices as preferences: the stored farm mode and other skipped lanes are kept. */
+  function preferencesOf(units: number[]): Preferences {
+    const next: Preferences = {};
+    if (preferences.farm_mode !== undefined) {
+      next.farm_mode = preferences.farm_mode;
+    }
+    if (chosen !== undefined) {
+      next.strategy = chosen;
+    }
+    if (units.length > 0) {
+      next.composition = units;
+    }
+    if (criticalPath) {
+      next.critical_path = true;
+    }
+    const lanes = (preferences.town_hall_skip_lanes ?? []).filter((lane) => lane !== "lab");
+    if (skipLab) {
+      lanes.push("lab");
+    }
+    if (lanes.length > 0) {
+      next.town_hall_skip_lanes = lanes;
+    }
+    if (compositionFirst && units.length > 0) {
+      next.composition_first = true;
+    }
+    return next;
+  }
 
   async function compute() {
     if (villageId === null) {
       return;
     }
     setDone(false);
+    setNotSaved(false);
     setProblem(undefined);
     setLocalError(undefined);
     // An option left unchecked sends no key: the server's default applies.
@@ -80,6 +145,14 @@ export function Strategy() {
       body.composition_first = true;
     }
     setBusy(true);
+    // The choices become the village's preferences first, so that every later plan (the {} of
+    // "Calculer mon plan" included) gets them; the plan is computed even when that save fails.
+    const save = await savePreferences(villageId, base, preferencesOf(units));
+    if (save.ok) {
+      setSavedPreferences(save.data);
+    } else {
+      setNotSaved(true);
+    }
     const outcome = await settle(() =>
       api().POST("/api/villages/{village_id}/plans", {
         params: { path: { village_id: villageId } },
@@ -120,7 +193,7 @@ export function Strategy() {
                   name="strategy"
                   value={strategy.key}
                   checked={chosen === strategy.key}
-                  onChange={() => setChosen(strategy.key)}
+                  onChange={() => edit(setChosen)(strategy.key)}
                   className="accent-signal"
                 />
                 {(t.strategy.labels as Record<string, string>)[strategy.key] ?? strategy.label}
@@ -133,12 +206,12 @@ export function Strategy() {
             label={fr.strategy.composition}
             hint={fr.strategy.compositionHint}
             value={composition}
-            onChange={setComposition}
+            onChange={edit(setComposition)}
           />
           <CheckboxInput
             label={t.strategy.compositionFirst}
             checked={compositionFirst && hasUnits}
-            onChange={setCompositionFirst}
+            onChange={edit(setCompositionFirst)}
             disabled={!hasUnits}
             hint={hasUnits ? undefined : t.strategy.compositionFirstHint}
           />
@@ -150,14 +223,14 @@ export function Strategy() {
                 type="number"
                 min={1}
                 value={goalId}
-                onChange={setGoalId}
+                onChange={edit(setGoalId)}
               />
               <TextInput
                 label={fr.strategy.goalLevel}
                 type="number"
                 min={1}
                 value={goalLevel}
-                onChange={setGoalLevel}
+                onChange={edit(setGoalLevel)}
               />
             </div>
           )}
@@ -166,9 +239,9 @@ export function Strategy() {
           <CheckboxInput
             label={t.strategy.criticalPath}
             checked={criticalPath}
-            onChange={setCriticalPath}
+            onChange={edit(setCriticalPath)}
           />
-          <CheckboxInput label={t.strategy.skipLab} checked={skipLab} onChange={setSkipLab} />
+          <CheckboxInput label={t.strategy.skipLab} checked={skipLab} onChange={edit(setSkipLab)} />
         </Section>
         <div className="space-y-3">
           <Button onPress={() => void compute()} isDisabled={busy || villageId === null}>
@@ -180,6 +253,7 @@ export function Strategy() {
               {fr.now.computed}
             </p>
           )}
+          {notSaved && <p className="text-sm text-mist">{fr.strategy.preferencesNotSaved}</p>}
           {localError !== undefined && <TextAlert>{localError}</TextAlert>}
           <ProblemNotice problem={problem} />
         </div>

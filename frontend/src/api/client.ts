@@ -21,6 +21,7 @@ export type AssignmentOut = components["schemas"]["AssignmentOut"];
 export type CriticalPathOut = components["schemas"]["CriticalPathOut"];
 export type EstimateOut = components["schemas"]["Estimate"];
 export type CriticalAlertOut = RecommendationsOut["critical_alerts"][number];
+export type FarmTargetsOut = components["schemas"]["FarmTargetsOut"];
 type PreviewSchema = components["schemas"]["SchedulePreview"];
 /** As the client hands it over: each window is a `[start, end]` pair of UTC epochs, typed loosely. */
 export type SchedulePreview = {
@@ -57,6 +58,20 @@ export type PlanBody = Omit<PlanRequest, PlanFlags> & Partial<Pick<PlanRequest, 
 /** `body` as the typed client expects it; the fields left out take their server defaults. */
 export function planBody(body: PlanBody): PlanRequest {
   return body as PlanRequest;
+}
+
+type PlanPreferences = components["schemas"]["PlanPreferences"];
+type PreferenceFlags = "critical_path" | "composition_first" | "farm_mode";
+/**
+ * A preferences document of `GET/PUT .../preferences`, as stored: a key left out takes its server
+ * default (the generated type marks the keys with a default required, as in `PlanBody`).
+ */
+export type Preferences = Omit<PlanPreferences, PreferenceFlags> &
+  Partial<Pick<PlanPreferences, PreferenceFlags>>;
+
+/** `body` as the typed client expects it; the keys left out take their server defaults. */
+export function preferencesBody(body: Preferences): PlanPreferences {
+  return body as PlanPreferences;
 }
 
 type ManualRequest = NonNullable<
