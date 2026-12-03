@@ -94,6 +94,32 @@ Limites :
   débloqué, comptez-le vous-même dans « Nombre de constructeurs » ;
 - les niveaux payables « en or ou en élixir » des ouvriers sont écartés du pack et signalés.
 
+## Mode « je farme ce qu'il faut » et préférences
+
+Si vous ne voulez pas tenir à jour votre stock ni votre revenu, cochez dans **Réglages**, section
+« Ressources », la case « Je farme ce qu'il faut (pas de stock ni de revenu à saisir) ». Le réglage
+vaut pour le village affiché (Village principal ou Base des ouvriers) : cochez-le pour chaque village
+où vous le voulez.
+
+- Le plan suppose alors que chaque amélioration est payable au moment voulu : c'est à vous de farmer
+  ce qu'il faut. Le stock et le revenu saisis sont ignorés pour ce village, et la Saisie manuelle
+  n'affiche plus leurs champs (le nombre de constructeurs, les objets magiques et les événements
+  restent à saisir).
+- **Que faire maintenant ?** affiche « À farmer avant {heure} : » avec le total par ressource à
+  réunir avant la fin de votre prochaine session de jeu, puis la liste datée des paiements prévus ;
+  chaque amélioration à lancer indique son coût.
+
+Limite : les paiements d'un même instant ne peuvent pas dépasser le plafond des réserves du village
+(la capacité de stockage calculée d'après l'export). On ne peut pas farmer plus que ce qu'on peut
+stocker : une amélioration plus chère que ce plafond n'est pas planifiée.
+
+**Préférences enregistrées.** Le mode de ressources et les choix de la page **Stratégie**
+(stratégie, composition, options de l'Hôtel de Ville) sont enregistrés comme préférences du village
+affiché, sur le serveur : le bouton de calcul de la page Stratégie les enregistre avant de calculer.
+Chaque nouveau plan les reprend ensuite, y compris celui du bouton « Calculer mon plan » de Que
+faire maintenant ?. Sans préférence enregistrée, tout se calcule comme avant (stock et revenu
+suivis).
+
 ## Date d'Hôtel de Ville et chemin critique
 
 **La date au plus tôt.** Le tableau de bord estime quand le prochain Hôtel de Ville peut être fini.

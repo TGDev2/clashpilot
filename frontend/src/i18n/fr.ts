@@ -40,6 +40,7 @@ export const fr = {
     chooseTitle: "Stratégie de progression",
     chooseHint: "Sans choix, le plan utilise les priorités par défaut.",
     loadFailed: "Les stratégies n'ont pas pu être chargées.",
+    preferencesNotSaved: "Tes choix n'ont pas pu être enregistrés pour les prochains plans.",
     unitsTitle: "Unités à privilégier",
     composition: "Composition",
     compositionHint: "Identifiants d'unités séparés par des virgules ou des espaces.",
@@ -377,6 +378,8 @@ export const fr = {
     eventCostCut: "Réduction de coût (%)",
     addEvent: "Ajouter un événement",
     removeEvent: "Retirer cet événement",
+    onDemand: "Mode « je farme ce qu'il faut » : rien à saisir ici",
+    onDemandHint: "Le stock et le revenu de ce village ne servent plus au plan (voir Réglages).",
     eventIncomplete: "Chaque événement a besoin d'un nom, d'un début et d'une fin après le début.",
     eventPercent: "Une réduction ne peut pas dépasser 100 %.",
     lanes: {
@@ -437,6 +440,11 @@ export const fr = {
     stopped: (subject: string, plural: boolean) =>
       `${subject} ${plural ? "sont" : "est"} à l'arrêt : chaque heure d'arrêt retarde ton Hôtel de Ville`,
     plannedDelay: (duration: string) => `(${duration} prévues)`,
+    cost: "Coût :",
+    farmTitle: "Ressources à farmer",
+    farmBefore: (time: string) => `À farmer avant ${time} :`,
+    farmNothing: "rien, aucun paiement prévu d'ici là.",
+    farmPayments: "Paiements prévus",
   },
   replan: {
     launched: "Je l'ai lancée",
@@ -522,6 +530,13 @@ export const fr = {
     saving: "Enregistrement…",
     saved: "Horaire enregistré.",
     fixErrors: "Corrigez les champs signalés avant d'enregistrer.",
+    resources: {
+      title: "Ressources",
+      onDemand: "Je farme ce qu'il faut (pas de stock ni de revenu à saisir)",
+      onDemandHint:
+        "Le plan suppose chaque amélioration payable au moment voulu, sans dépasser la capacité de tes réserves, et « Que faire maintenant ? » te dit quoi farmer avant chaque session. Ce réglage vaut pour le village affiché.",
+      saved: "Réglage enregistré.",
+    },
     notifications: {
       title: "Notifications",
       onlyWhenOpen:
