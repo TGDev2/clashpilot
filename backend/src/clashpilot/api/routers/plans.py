@@ -590,6 +590,9 @@ def _criticality(
 ) -> tuple[GamePack, Problem, CriticalPath] | None:
     """The problem of the latest plan at its `now` and its critical path, with the active pack.
 
+    The path skips the plan's `town_hall_skip_lanes` (E38): the floats are those of the date the
+    plan aims at, as `GET .../critical-path?skip_lanes=` gives them.
+
     None when the inputs changed since the plan no longer compile: the recommendations stay those
     of the plan, without any criticality.
     """
@@ -610,7 +613,7 @@ def _criticality(
         problem, _ = compiled(inputs, stored.params, stored.body, stored.snapshot_id == snapshot_id)
     except (MissingInputError, UnknownStrategyError):
         return None
-    return pack, problem, critical_path(problem)
+    return pack, problem, critical_path(problem, stored.params.town_hall_skip_lanes)
 
 
 def _alerts(
