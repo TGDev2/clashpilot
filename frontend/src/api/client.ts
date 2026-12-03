@@ -69,9 +69,21 @@ type PreferenceFlags = "critical_path" | "composition_first" | "farm_mode" | "wa
 export type Preferences = Omit<VillagePreferences, PreferenceFlags> &
   Partial<Pick<VillagePreferences, PreferenceFlags>>;
 
-/** `body` as the typed client expects it; the keys left out take their server defaults. */
-export function preferencesBody(body: Preferences): VillagePreferences {
-  return body as VillagePreferences;
+export type DetectedWarWindow = components["schemas"]["DetectedWarWindow"];
+export type WarWindow = components["schemas"]["WarWindow"];
+/**
+ * A preferences document as `GET .../preferences` answers it: the stored keys, plus the windows
+ * detected for the latest home plan while `war_auto` is on (an answer only, never sent back).
+ */
+export type ReadPreferences = Preferences & { detected_war_windows?: DetectedWarWindow[] };
+
+/**
+ * `body` as the typed client expects it; the keys left out take their server defaults. The
+ * detected windows are dropped: the server refuses any key it does not store.
+ */
+export function preferencesBody(body: ReadPreferences): VillagePreferences {
+  const { detected_war_windows: _detected, ...stored } = body;
+  return stored as VillagePreferences;
 }
 
 type ManualRequest = NonNullable<

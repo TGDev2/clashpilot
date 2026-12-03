@@ -77,11 +77,20 @@ export function Strategy() {
     setCompositionFirst(data.composition_first === true);
   }, [stored.data]);
 
-  /** The page's choices as preferences: the stored farm mode and other skipped lanes are kept. */
+  /**
+   * The page's choices as preferences: the stored farm mode, war settings and other skipped lanes
+   * are kept.
+   */
   function preferencesOf(units: number[]): Preferences {
     const next: Preferences = {};
     if (preferences.farm_mode !== undefined) {
       next.farm_mode = preferences.farm_mode;
+    }
+    if (preferences.war_auto !== undefined) {
+      next.war_auto = preferences.war_auto;
+    }
+    if (preferences.war_windows !== undefined) {
+      next.war_windows = preferences.war_windows;
     }
     if (chosen !== undefined) {
       next.strategy = chosen;
