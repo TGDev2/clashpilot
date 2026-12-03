@@ -3,7 +3,8 @@ replan after an event and read the journal (E11).
 
 Dates are UTC epochs; `timezone` is the IANA key of the schedule profile, for display only. The
 engine runs in the thread pool, never in the event loop. A plan is `stale` once an export newer
-than the one it was computed on is imported; the event `snapshot_imported` replans on it.
+than the one it was computed on is imported (the event `snapshot_imported` replans on it), or
+once one of its starts, never marked as launched, ended as planned more than a day ago (E37).
 
 A plan may name a strategy of `GET /api/meta/strategies` with an army composition, a goal and war
 windows (E16): the plan carries them back, and every replanning applies them again. The same holds
@@ -33,6 +34,7 @@ params are the resolved values. Without preferences, nothing changes.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -59,6 +61,7 @@ from clashpilot.planning.critical import (
 from clashpilot.planning.farm import SESSION_LOOKAHEAD_S, farm_targets
 from clashpilot.planning.messages import WAIT_NAME, entry
 from clashpilot.planning.model import Assignment, FarmMode, Problem
+from clashpilot.planning.overdue import has_expired, overdue_rows, started_tasks
 from clashpilot.planning.replan import Event, PreviousPlan, ReplanError, replan
 from clashpilot.planning.scenarios import compiled
 from clashpilot.planning.service import (
@@ -221,7 +224,7 @@ class Counterfactual(BaseModel):
 class ActionOut(BaseModel):
     task_id: str | None
     name: str
-    action: Literal["start", "wait"]
+    action: Literal["start", "wait", "overdue"]
     at: int
     end: int | None = None
     lane: str | None = None
@@ -239,6 +242,9 @@ class ActionOut(BaseModel):
     date_gain_s: int | None = None
     # Effective cost at the start (E34), for the starts of an on-demand plan; null otherwise.
     cost: dict[str, int] | None = None
+    # Planned start of an `overdue` action (E37): planned since the plan's now, before the
+    # clock, not yet marked as launched in the journal. Null for the wait and future starts.
+    overdue_since: int | None = None
 
 
 class ChainStoppedOut(BaseModel):
@@ -446,10 +452,16 @@ def _no_active_pack() -> ApiError:
     return ApiError(409, "no_active_pack", "Aucun pack de données n'est actif.")
 
 
-def _stale(connection: sqlite3.Connection, village_id: str, stored: store.StoredPlan) -> bool:
-    """A newer export than the one the plan was computed on has been imported."""
+def _stale(
+    connection: sqlite3.Connection, village_id: str, stored: store.StoredPlan, now: int
+) -> bool:
+    """A newer export than the one the plan was computed on has been imported, or one of its
+    overdue starts ended, as planned, more than a day ago (E37)."""
     latest = store.latest_snapshot_row(connection, village_id)
-    return stored.snapshot_id is not None and latest is not None and latest[0] != stored.snapshot_id
+    if stored.snapshot_id is not None and latest is not None and latest[0] != stored.snapshot_id:
+        return True
+    started = started_tasks(journal_store.entries(connection, village_id, stored.params.base))
+    return has_expired(stored.body["assignments"], stored.body["now"], now, started)
 
 
 def _no_plan(village_id: str) -> ApiError:
@@ -569,7 +581,7 @@ _READ_ERRORS: dict[int | str, dict[str, Any]] = {
 def get_latest_plan(request: Request, village_id: str, base: BaseQuery = "home") -> PlanOut:
     stored = _latest(request, village_id, base)
     with open_db(_data_dir(request)) as connection:
-        stale = _stale(connection, village_id, stored)
+        stale = _stale(connection, village_id, stored, request.app.state.clock())
     return PlanOut.model_validate({**stored.body, "stale": stale})
 
 
@@ -641,6 +653,9 @@ def get_recommendations(
     starting then is a `start` action. If it is later than now, a `wait` action comes first.
     `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
     (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
+    The overdue starts (E37: planned since the plan's now, before now, not marked as launched in
+    the journal, ended less than a day ago) come first as `overdue` actions, and their costs
+    count in `farm_targets`.
     """
     stored = _latest(request, village_id, base)
     now: int = request.app.state.clock()
@@ -649,9 +664,33 @@ def get_recommendations(
         body.get("costs", {}) if stored.params.farm_mode == "on_demand" else None
     )
     criticality = _criticality(request, village_id, stored)
+    with open_db(_data_dir(request)) as connection:
+        started = started_tasks(journal_store.entries(connection, village_id, base))
+    overdue = overdue_rows(body["assignments"], body["now"], now, started)
     planned = [a for a in body["assignments"] if a["status"] == "planned" and a["start"] >= now]
     next_login = min((a["start"] for a in planned), default=None)
-    actions: list[dict[str, Any]] = []
+
+    def start_action(assignment: dict[str, Any], kind: str) -> dict[str, Any]:
+        figures = StartFigures(None, False, 0)
+        if criticality is not None:
+            _, problem, path = criticality
+            figures = start_figures(problem, path, assignment["task_id"], assignment["start"])
+        return {
+            "task_id": assignment["task_id"],
+            "name": assignment["name"],
+            "action": kind,
+            "at": assignment["start"],
+            "end": assignment["end"],
+            "lane": assignment["lane"],
+            "lane_slot": assignment["lane_slot"],
+            **stored.explanations[assignment["task_id"]],
+            "reliability": stored.reliability,
+            **asdict(figures),
+            "cost": None if costs is None else costs.get(assignment["task_id"], {}),
+            "overdue_since": assignment["start"] if kind == "overdue" else None,
+        }
+
+    actions = [start_action(dict(row), "overdue") for row in overdue]
     if next_login is not None and next_login > now:
         actions.append(
             {
@@ -666,29 +705,7 @@ def get_recommendations(
                 "counterfactual": None,
             }
         )
-    for assignment in planned:
-        if assignment["start"] != next_login:
-            continue
-        explained = stored.explanations[assignment["task_id"]]
-        figures = StartFigures(None, False, 0)
-        if criticality is not None:
-            _, problem, path = criticality
-            figures = start_figures(problem, path, assignment["task_id"], assignment["start"])
-        actions.append(
-            {
-                "task_id": assignment["task_id"],
-                "name": assignment["name"],
-                "action": "start",
-                "at": assignment["start"],
-                "end": assignment["end"],
-                "lane": assignment["lane"],
-                "lane_slot": assignment["lane_slot"],
-                **explained,
-                "reliability": stored.reliability,
-                **asdict(figures),
-                "cost": None if costs is None else costs.get(assignment["task_id"], {}),
-            }
-        )
+    actions += [start_action(a, "start") for a in planned if a["start"] == next_login]
     alerts: list[dict[str, Any]] = []
     if criticality is not None:
         alerts = _alerts(*criticality, body["assignments"], now)
@@ -705,7 +722,7 @@ def get_recommendations(
             "critical_alerts": alerts,
             "farm_targets": None
             if costs is None
-            else _farm_targets(request, village_id, body["assignments"], costs, now),
+            else _farm_targets(request, village_id, body["assignments"], costs, now, overdue),
         }
     )
 
@@ -716,14 +733,16 @@ def _farm_targets(
     rows: list[dict[str, Any]],
     costs: dict[str, dict[str, int]],
     now: int,
+    overdue: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any] | None:
-    """The farm targets of the session at `now` in the current schedule; null without one."""
+    """The farm targets of the session at `now` in the current schedule, the `overdue` starts
+    included; null without a schedule."""
     with open_db(_data_dir(request)) as connection:
         profile = store.schedule_profile(connection, village_id)
     if profile is None:
         return None
     calendar = expand_windows(profile, now, now + SESSION_LOOKAHEAD_S)
-    return farm_targets(rows, costs, calendar, now)
+    return farm_targets(rows, costs, calendar, now, overdue)
 
 
 # --------------------------------------------------------------------------- replanning (E11)

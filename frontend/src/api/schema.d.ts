@@ -424,6 +424,9 @@ export interface paths {
          *     starting then is a `start` action. If it is later than now, a `wait` action comes first.
          *     `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
          *     (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
+         *     The overdue starts (E37: planned since the plan's now, before now, not marked as launched in
+         *     the journal, ended less than a day ago) come first as `overdue` actions, and their costs
+         *     count in `farm_targets`.
          */
         get: operations["get_recommendations_api_villages__village_id__recommendations_now_get"];
         put?: never;
@@ -662,7 +665,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "start" | "wait";
+            action: "start" | "wait" | "overdue";
             /** Advantages */
             advantages: components["schemas"]["Explained"][];
             /** At */
@@ -688,6 +691,8 @@ export interface components {
             lane_slot?: number | null;
             /** Name */
             name: string;
+            /** Overdue Since */
+            overdue_since?: number | null;
             reliability: components["schemas"]["Reliability"];
             /** Task Id */
             task_id: string | null;
