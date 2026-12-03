@@ -2,8 +2,10 @@
 
 It works to the second in integer arithmetic: a stock is kept in units x 3600, so an hourly income
 adds exactly `income_per_hour` per second. The cost of a task is paid when it starts; the income
-accrues continuously and what goes over the cap is lost and counted. Pure module: `now` and every
-instant come from the problem and the plan.
+accrues continuously and what goes over the cap is lost and counted. A resource of
+`ResourceModel.on_demand` (ADR-F1) is farmed for each payment: it never runs short, holds no
+stock and spills nothing, but the payments of one instant beyond its cap are a `cap_exceeded`
+(detail = the resource). Pure module: `now` and every instant come from the problem and the plan.
 
 A frozen job occupies its lane and satisfies `requires`, but the rules about starts and ends
 (availability, sleep, tolerance, past start, logins, hero windows) only judge the assignments of
@@ -339,15 +341,19 @@ def _funds(
     caps: dict[str, int | None] = {
         name: model.cap[name] * SCALE if name in model.cap else None for name in names
     }
+    on_demand = model.on_demand
     stock: dict[str, int] = {}
     for name in names:
-        level = model.initial.get(name, 0) * SCALE
+        level = model.initial.get(name, 0) * SCALE if name not in on_demand else 0
         limit = caps[name]
         stock[name] = min(level, limit) if limit is not None else level
     ledger = _Ledger(
         stock=stock,
         caps=caps,
-        rates={name: model.income_per_hour.get(name, 0) for name in names},
+        rates={
+            name: model.income_per_hour.get(name, 0) if name not in on_demand else 0
+            for name in names
+        },
         clock=now,
         horizon_end=problem.horizon_end,
         spill=dict.fromkeys(names, 0),
@@ -363,19 +369,33 @@ def _funds(
     timeline: list[tuple[int, Mapping[str, int]]] = [(now, dict(ledger.stock))]
     violations: list[Violation] = []
 
+    farmed: dict[str, int] = {}  # on-demand units x 3600 paid at the current instant
+
     def pay(cost: Mapping[str, int], task_id: str | None, at: int) -> None:
-        short = sorted(name for name, amount in cost.items() if ledger.stock[name] < amount * SCALE)
+        short = sorted(
+            name
+            for name, amount in cost.items()
+            if name not in on_demand and ledger.stock[name] < amount * SCALE
+        )
         if short:
             violations.append(Violation("insufficient_funds", task_id, at, ",".join(short)))
         for name, amount in cost.items():
-            ledger.stock[name] = max(0, ledger.stock[name] - amount * SCALE)
+            if name in on_demand:
+                farmed[name] = farmed.get(name, 0) + amount * SCALE
+            else:
+                ledger.stock[name] = max(0, ledger.stock[name] - amount * SCALE)
 
     for t in sorted(set(payments) | set(bought) | {problem.horizon_end}):
         ledger.advance(t)
+        farmed.clear()
         for assignment, task in sorted(payments.get(t, []), key=lambda p: p[0].task_id):
             pay(effective_cost(problem, task, assignment.start), task.id, assignment.start)
         for purchase in bought.get(t, []):
             pay(purchase.cost, None, purchase.at)
+        for name in sorted(farmed):
+            limit = caps[name]
+            if limit is not None and farmed[name] > limit:
+                violations.append(Violation("cap_exceeded", None, t, name))
         timeline.append((t, dict(ledger.stock)))
     return violations, ledger, tuple(timeline)
 

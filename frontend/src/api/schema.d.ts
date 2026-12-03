@@ -385,6 +385,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/villages/{village_id}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preferences
+         * @description The stored preferences of the village and base, `{}` when there are none.
+         */
+        get: operations["get_preferences_api_villages__village_id__preferences_get"];
+        /**
+         * Put Preferences
+         * @description Replace the preferences of the village and base.
+         */
+        put: operations["put_preferences_api_villages__village_id__preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/villages/{village_id}/recommendations/now": {
         parameters: {
             query?: never;
@@ -398,7 +422,8 @@ export interface paths {
          *
          *     `next_login_at` is the earliest planned start not before now; every planned assignment
          *     starting then is a `start` action. If it is later than now, a `wait` action comes first.
-         *     `critical_alerts` names the critical chains and lanes standing idle now.
+         *     `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
+         *     (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
          */
         get: operations["get_recommendations_api_villages__village_id__recommendations_now_get"];
         put?: never;
@@ -642,6 +667,10 @@ export interface components {
             advantages: components["schemas"]["Explained"][];
             /** At */
             at: number;
+            /** Cost */
+            cost?: {
+                [key: string]: number;
+            } | null;
             counterfactual: components["schemas"]["Counterfactual"] | null;
             /** Critical */
             critical?: boolean | null;
@@ -1018,6 +1047,19 @@ export interface components {
             /** Value */
             value?: unknown;
         };
+        /** FarmPaymentOut */
+        FarmPaymentOut: {
+            /** At */
+            at: number;
+            /** Cost */
+            cost: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Task Id */
+            task_id: string;
+        };
         /**
          * FarmRateOut
          * @description `declared`: the typed-in rates; `observed`: per hour from the last two stock inputs.
@@ -1030,6 +1072,20 @@ export interface components {
             /** Observed */
             observed: {
                 [key: string]: components["schemas"]["Estimate"];
+            };
+        };
+        /**
+         * FarmTargetsOut
+         * @description What to farm before `session_end` for the payments planned until then (E34).
+         */
+        FarmTargetsOut: {
+            /** Payments */
+            payments: components["schemas"]["FarmPaymentOut"][];
+            /** Session End */
+            session_end: number;
+            /** Totals */
+            totals: {
+                [key: string]: number;
             };
         };
         /** ForecastOut */
@@ -1528,6 +1584,12 @@ export interface components {
             engine: string;
             /** Excluded */
             excluded: components["schemas"]["ExcludedOut"][];
+            /**
+             * Farm Mode
+             * @default tracked
+             * @enum {string}
+             */
+            farm_mode: "tracked" | "on_demand";
             goal?: components["schemas"]["GoalRef"] | null;
             /** Horizon Days */
             horizon_days: number;
@@ -1566,6 +1628,35 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /**
+         * PlanPreferences
+         * @description The keys of `POST plans` a village may store as preferences (E35, ADR-F2): the one
+         *     validation of these keys, shared by `PlanRequest` and `PUT .../preferences`.
+         */
+        PlanPreferences: {
+            /** Composition */
+            composition?: number[];
+            /**
+             * Composition First
+             * @default false
+             */
+            composition_first: boolean;
+            /**
+             * Critical Path
+             * @default false
+             */
+            critical_path: boolean;
+            /**
+             * Farm Mode
+             * @default tracked
+             * @enum {string}
+             */
+            farm_mode: "tracked" | "on_demand";
+            /** Strategy */
+            strategy?: string | null;
+            /** Town Hall Skip Lanes */
+            town_hall_skip_lanes?: string[];
+        };
         /** PlanRequest */
         PlanRequest: {
             /**
@@ -1588,6 +1679,12 @@ export interface components {
             critical_path: boolean;
             /** Engine */
             engine?: string | null;
+            /**
+             * Farm Mode
+             * @default tracked
+             * @enum {string}
+             */
+            farm_mode: "tracked" | "on_demand";
             goal?: components["schemas"]["GoalRef"] | null;
             /** Horizon Days */
             horizon_days?: number | null;
@@ -1706,6 +1803,7 @@ export interface components {
             actions: components["schemas"]["ActionOut"][];
             /** Critical Alerts */
             critical_alerts: (components["schemas"]["ChainStoppedOut"] | components["schemas"]["LaneStoppedOut"])[];
+            farm_targets?: components["schemas"]["FarmTargetsOut"] | null;
             /** Fictional */
             fictional: boolean;
             /** Now */
@@ -3362,6 +3460,96 @@ export interface operations {
             };
             /** @description The engine plan is invalid (invalid_plan). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_preferences_api_villages__village_id__preferences_get: {
+        parameters: {
+            query?: {
+                /** @description The village of the plan: home or builder. */
+                base?: "home" | "builder";
+            };
+            header?: never;
+            path: {
+                village_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPreferences"];
+                };
+            };
+            /** @description Unknown village (code village_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Code invalid_request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_preferences_api_villages__village_id__preferences_put: {
+        parameters: {
+            query?: {
+                /** @description The village of the plan: home or builder. */
+                base?: "home" | "builder";
+            };
+            header?: never;
+            path: {
+                village_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPreferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPreferences"];
+                };
+            };
+            /** @description Unknown village (code village_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Code unknown_strategy or invalid_request. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

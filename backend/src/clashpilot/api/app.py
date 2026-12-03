@@ -22,6 +22,7 @@ from clashpilot.api.routers import (
     items,
     meta,
     plans,
+    preferences,
     scenarios,
     schedule,
     town_hall,
@@ -118,6 +119,7 @@ def create_app(
     app.include_router(villages.router)
     app.include_router(schedule.router)
     app.include_router(plans.router)
+    app.include_router(preferences.router)
     app.include_router(calendar.router)
     app.include_router(forecast.router)
     app.include_router(scenarios.router)

@@ -15,6 +15,7 @@ from clashpilot.schedule.expand import AvailabilityCalendar
 Resource = Literal["gold", "elixir", "dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore"]
 PolicyMode = Literal["strict", "tolerance", "progress", "min_logins"]
 ProofKind = Literal["heuristic", "feasible", "optimal_window"]
+FarmMode = Literal["tracked", "on_demand"]
 
 # Score of a candidate that breaks a rule: below any reachable score.
 INVALID_SCORE = -1e18
@@ -54,11 +55,17 @@ class FrozenJob:
 
 @dataclass(frozen=True)
 class ResourceModel:
-    """Whole units. A resource without `cap` has no storage limit."""
+    """Whole units. A resource without `cap` has no storage limit.
+
+    A resource of `on_demand` (ADR-F1, E34) is farmed by the player when a payment needs it: it
+    never runs short and accrues nothing, so it neither spills nor takes `initial` or
+    `income_per_hour` into account; only the payments of one instant stay within its `cap`.
+    """
 
     initial: Mapping[str, int]
     cap: Mapping[str, int]
     income_per_hour: Mapping[str, int]
+    on_demand: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
