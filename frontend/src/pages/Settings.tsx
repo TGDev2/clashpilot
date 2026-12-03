@@ -3,11 +3,13 @@ import { Link, Radio, RadioGroup, Label as RadioLabel } from "react-aria-compone
 import {
   type ApiProblem,
   api,
+  type Base,
   type ScheduleProfile,
   settle,
   type WeeklyWindow,
 } from "../api/client";
 import { useApi } from "../api/useApi";
+import { usePreferenceDocument } from "../api/usePreferences";
 import {
   Button,
   Field,
@@ -21,6 +23,7 @@ import { fr } from "../i18n/fr";
 import { useVillage } from "../state/village";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
 import { ResourcesPanel } from "./settings/ResourcesPanel";
+import { WarsPanel } from "./settings/WarsPanel";
 
 type Kind = WeeklyWindow["kind"];
 type Mode = ScheduleProfile["policy"]["mode"];
@@ -266,6 +269,20 @@ function WindowGroup({
   );
 }
 
+/**
+ * The panels saving the preferences of the base shown, over one shared document so a key saved by
+ * one is kept by the other. The wars only concern the home village (E39).
+ */
+function PreferencePanels({ villageId, base }: { villageId: string; base: Base }) {
+  const document = usePreferenceDocument(villageId, base);
+  return (
+    <>
+      <ResourcesPanel document={document} />
+      {base === "home" && <WarsPanel villageId={villageId} document={document} />}
+    </>
+  );
+}
+
 export function Settings() {
   const { villageId, base } = useVillage();
   const stored = useApi(
@@ -480,7 +497,7 @@ export function Settings() {
           </div>
         </form>
         {villageId !== null && (
-          <ResourcesPanel key={`${villageId}:${base}`} villageId={villageId} />
+          <PreferencePanels key={`${villageId}:${base}`} villageId={villageId} base={base} />
         )}
         <NotificationsPanel />
       </div>

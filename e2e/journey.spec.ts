@@ -117,8 +117,10 @@ test("retard d'une heure : simulation, confirmation et journal", async ({ page, 
     now: number;
     actions: Action[];
   };
-  const first = answer.actions.find((action) => action.action === "start");
-  expect(first, "a start action").toBeDefined();
+  // The page lists the actions in this order and gives its controls to all but a wait: the
+  // overdue starts come first (the plan's immediate starts are overdue a few seconds later).
+  const first = answer.actions.find((action) => action.action !== "wait");
+  expect(first, "a start or overdue action").toBeDefined();
   const planned = first?.at ?? 0;
 
   // The server refuses an event dated in the future: let the hour of delay go by first.

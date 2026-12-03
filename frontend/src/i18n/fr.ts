@@ -445,6 +445,8 @@ export const fr = {
     farmBefore: (time: string) => `À farmer avant ${time} :`,
     farmNothing: "rien, aucun paiement prévu d'ici là.",
     farmPayments: "Paiements prévus",
+    overdue: (time: string) => `À lancer maintenant – prévu à ${time}`,
+    heroesReserved: (until: string) => `Héros réservés à la guerre jusqu'au ${until}`,
   },
   replan: {
     launched: "Je l'ai lancée",
@@ -535,6 +537,28 @@ export const fr = {
       onDemand: "Je farme ce qu'il faut (pas de stock ni de revenu à saisir)",
       onDemandHint:
         "Le plan suppose chaque amélioration payable au moment voulu, sans dépasser la capacité de tes réserves, et « Que faire maintenant ? » te dit quoi farmer avant chaque session. Ce réglage vaut pour le village affiché.",
+      saved: "Réglage enregistré.",
+    },
+    wars: {
+      title: "Guerres",
+      auto: "Détecter automatiquement mes guerres et ma ligue (API officielle)",
+      autoHint:
+        "À chaque calcul du plan du village principal, l'appli lit ta guerre de clans et ta ligue dans l'API officielle, puis garde tes héros libres jusqu'à la fin de chacune. Le jeton de l'API se règle au démarrage (voir le README), jamais ici.",
+      unavailable:
+        "Détection impossible : jeton de l'API officielle absent ou refusé. Voir le README.",
+      detectedTitle: "Guerres détectées au dernier calcul du plan",
+      detectedNone: "Aucune guerre détectée au dernier calcul du plan.",
+      estimated: "estimé",
+      manualTitle: "Guerres saisies à la main",
+      manualNone: "Aucune guerre saisie à la main.",
+      span: (start: string, end: string) => `du ${start} au ${end}`,
+      start: "Début de la guerre (heure locale)",
+      end: "Fin de la guerre (heure locale)",
+      localHint: "AAAA-MM-JJTHH:MM, dans le fuseau de vos horaires.",
+      add: "Ajouter une guerre",
+      remove: "Retirer",
+      needBoth: "Indiquez le début et la fin de la guerre.",
+      endFirst: "La fin de la guerre doit venir après son début.",
       saved: "Réglage enregistré.",
     },
     notifications: {

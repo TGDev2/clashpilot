@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { useApi } from "../api/useApi";
 import { useLatestPlan } from "../api/usePlan";
+import { usePreferences } from "../api/usePreferences";
 import { ProofLabel } from "../components/ProofLabel";
 import { ActionControls } from "../components/replan/ActionControls";
 import { ConsequenceMessages } from "../components/replan/ChangesPanel";
@@ -22,6 +23,7 @@ import { Banner, Button, PageTitle, ProblemAlert, Section, Tag } from "../compon
 import { fr } from "../i18n/fr";
 import { formatCost, formatDuration, formatInZone, laneSubject } from "../lib/format";
 import { uniqueKeys } from "../lib/keys";
+import { heroesReservedUntil } from "../lib/wars";
 import { useLabels, useVillage } from "../state/village";
 
 type Explained = ActionOut["advantages"][number];
@@ -46,11 +48,11 @@ function Messages({ title, items }: { title?: string; items: Explained[] }) {
 }
 
 /**
- * What a start action weighs on the town hall date (critical, or its slack, and the time it saves)
- * and whether it researches a unit of the composition. Nothing for a wait.
+ * What a start action (or an overdue one) weighs on the town hall date (critical, or its slack, and
+ * the time it saves) and whether it researches a unit of the composition. Nothing for a wait.
  */
 function ActionTags({ action, ownUnit }: { action: ActionOut; ownUnit: boolean }) {
-  if (action.action !== "start") {
+  if (action.action === "wait") {
     return null;
   }
   const slack = action.float_s ?? null;
@@ -102,6 +104,7 @@ function ActionCard({
   controls?: ReactNode;
 }) {
   const waiting = action.action === "wait";
+  const overdue = action.action === "overdue";
   const level = action.reliability.level;
   // Only a plan farmed on demand prices its starts.
   const cost = formatCost(action.cost ?? {});
@@ -110,7 +113,13 @@ function ActionCard({
       <header className="space-y-1">
         <h3 className="font-display text-lg text-bone">{action.name}</h3>
         <p className="font-mono text-sm text-mist">
-          {waiting ? fr.now.wait : fr.now.start} {formatInZone(action.at, timezone)}
+          {overdue ? (
+            fr.now.overdue(formatInZone(action.overdue_since ?? action.at, timezone))
+          ) : (
+            <>
+              {waiting ? fr.now.wait : fr.now.start} {formatInZone(action.at, timezone)}
+            </>
+          )}
           {action.end !== null && action.end !== undefined && (
             <>
               {" "}
@@ -219,6 +228,17 @@ export function NowPage() {
   const [applied, setApplied] = useState<ReplanOut | undefined>();
   // The composition of the latest plan, read again when the recommendations move to a new plan.
   const latest = useLatestPlan(villageId, base, String(reco.data?.plan_id ?? ""));
+  // The hero windows of a home plan: its own (war_cwl), the ones typed and the ones detected.
+  const home = base === "home";
+  const wars = usePreferences(home ? villageId : null, "home");
+  const heroWindows = home
+    ? [
+        ...(latest.data?.war_windows ?? []),
+        ...(wars.data?.war_windows ?? []),
+        ...(wars.data?.war_auto === true ? (wars.data.detected_war_windows ?? []) : []),
+      ]
+    : [];
+  const reservedUntil = heroesReservedUntil(heroWindows, Math.floor(Date.now() / 1000));
   const composition = new Set(latest.data?.composition ?? []);
   const ownTasks = new Set(
     (latest.data?.assignments ?? [])
@@ -311,6 +331,11 @@ export function NowPage() {
             alert={alert}
           />
         ))}
+        {answer !== undefined && reservedUntil !== null && (
+          <p className="rounded-lg border border-estimated/60 bg-estimated/10 p-3 text-sm">
+            {fr.now.heroesReserved(formatInZone(reservedUntil, answer.timezone))}
+          </p>
+        )}
         {answer?.farm_targets != null && (
           <FarmTargets targets={answer.farm_targets} timezone={answer.timezone} />
         )}
@@ -328,7 +353,7 @@ export function NowPage() {
                     timezone={answer.timezone}
                     ownUnit={action.task_id !== null && ownTasks.has(action.task_id)}
                     controls={
-                      villageId !== null && action.action === "start" ? (
+                      villageId !== null && action.action !== "wait" ? (
                         <ActionControls
                           villageId={villageId}
                           planId={answer.plan_id}

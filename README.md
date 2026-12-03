@@ -197,6 +197,36 @@ La synchronisation avec l'API officielle de Clash of Clans est facultative et li
 - une valeur lue par l'API s'affiche avec sa source, sans toucher à l'export ; en cas de désaccord
   avec l'export, la page signale un conflit.
 
+## Détection automatique des guerres
+
+Pendant une guerre de clans ou une ligue de guerre de clans, les héros doivent rester disponibles
+pour attaquer : le plan du village principal n'en améliore aucun entre le début de la préparation
+et la fin de la guerre. Les dates viennent de l'API officielle, il n'y a rien à calculer.
+
+1. Créez une clé sur le site développeur de Clash of Clans, <https://developer.clashofclans.com>
+   (compte gratuit, menu « My Account », « Create New Key »). Indiquez comme adresse IP autorisée
+   l'adresse IP publique de votre box internet, celle de la connexion du PC qui lance ClashPilot.
+2. Placez la clé dans la variable d'environnement `CLASHPILOT_COC_TOKEN` avant `npm start`, par
+   exemple sous PowerShell :
+
+   ```
+   $env:CLASHPILOT_COC_TOKEN = "votre-clé"
+   npm start
+   ```
+
+   La clé n'est jamais saisie dans l'interface ni enregistrée.
+3. Dans **Réglages**, section **Guerres**, cochez « Détecter automatiquement mes guerres et ma
+   ligue (API officielle) ». À chaque calcul du plan, la guerre en cours et les manches de la ligue
+   sont lues ; une manche pas encore publiée est estimée (fin de la manche précédente plus 24 h) et
+   marquée « estimé ». « Que faire maintenant ? » indique alors « Héros réservés à la guerre
+   jusqu'au … ».
+
+La clé n'accepte que l'adresse IP déclarée. Si l'adresse IP de la box change (redémarrage, changement
+d'opérateur), l'API refuse la clé : Réglages affiche « Détection impossible : jeton de l'API
+officielle absent ou refusé ». Créez alors une nouvelle clé pour la nouvelle adresse IP, remplacez
+`CLASHPILOT_COC_TOKEN` et relancez `npm start`. Sans clé, ou en attendant, ajoutez les guerres à la
+main dans la même section (début et fin en heure locale) : elles s'appliquent de la même façon.
+
 ## Vérification
 
 ```
