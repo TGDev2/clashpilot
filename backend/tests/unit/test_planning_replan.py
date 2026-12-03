@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clashpilot.api.app import create_app
+from clashpilot.api.routers.plans import PlanRequest
 from clashpilot.gamedata.pack import load_pack
 from clashpilot.ingest.export import parse_export
 from clashpilot.ingest.state import ManualState
@@ -236,7 +237,9 @@ def client(tmp_path: Path) -> TestClient:
 
 
 def new_plan(client: TestClient) -> dict[str, Any]:
-    response = client.post("/api/villages/UNIT11/plans", json=dataclasses.asdict(PARAMS))
+    # The request fields of PARAMS (the params also hold what the server adds, E39).
+    body = {k: v for k, v in dataclasses.asdict(PARAMS).items() if k in PlanRequest.model_fields}
+    response = client.post("/api/villages/UNIT11/plans", json=body)
     assert response.status_code == 201, response.text
     plan: dict[str, Any] = response.json()
     return plan

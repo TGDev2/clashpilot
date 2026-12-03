@@ -424,6 +424,9 @@ export interface paths {
          *     starting then is a `start` action. If it is later than now, a `wait` action comes first.
          *     `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
          *     (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
+         *     The overdue starts (E37: planned since the plan's now, before now, not marked as launched in
+         *     the journal, ended less than a day ago) come first as `overdue` actions, and their costs
+         *     count in `farm_targets`.
          */
         get: operations["get_recommendations_api_villages__village_id__recommendations_now_get"];
         put?: never;
@@ -662,7 +665,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "start" | "wait";
+            action: "start" | "wait" | "overdue";
             /** Advantages */
             advantages: components["schemas"]["Explained"][];
             /** At */
@@ -688,6 +691,8 @@ export interface components {
             lane_slot?: number | null;
             /** Name */
             name: string;
+            /** Overdue Since */
+            overdue_since?: number | null;
             reliability: components["schemas"]["Reliability"];
             /** Task Id */
             task_id: string | null;
@@ -941,6 +946,23 @@ export interface components {
             high: number;
             /** Low */
             low: number;
+        };
+        /**
+         * DetectedWarWindow
+         * @description A war read from the official API (`api`) or estimated from the league rounds.
+         */
+        DetectedWarWindow: {
+            /** End */
+            end: number;
+            /** Label */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "api" | "estimated";
+            /** Start */
+            start: number;
         };
         /** DiffOut */
         DiffOut: {
@@ -1628,35 +1650,6 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
-        /**
-         * PlanPreferences
-         * @description The keys of `POST plans` a village may store as preferences (E35, ADR-F2): the one
-         *     validation of these keys, shared by `PlanRequest` and `PUT .../preferences`.
-         */
-        PlanPreferences: {
-            /** Composition */
-            composition?: number[];
-            /**
-             * Composition First
-             * @default false
-             */
-            composition_first: boolean;
-            /**
-             * Critical Path
-             * @default false
-             */
-            critical_path: boolean;
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
-            /** Strategy */
-            strategy?: string | null;
-            /** Town Hall Skip Lanes */
-            town_hall_skip_lanes?: string[];
-        };
         /** PlanRequest */
         PlanRequest: {
             /**
@@ -1716,6 +1709,40 @@ export interface components {
              * @enum {string}
              */
             type: "policy";
+        };
+        /** PreferencesOut */
+        PreferencesOut: {
+            /** Composition */
+            composition?: number[];
+            /**
+             * Composition First
+             * @default false
+             */
+            composition_first: boolean;
+            /**
+             * Critical Path
+             * @default false
+             */
+            critical_path: boolean;
+            /** Detected War Windows */
+            detected_war_windows?: components["schemas"]["DetectedWarWindow"][];
+            /**
+             * Farm Mode
+             * @default tracked
+             * @enum {string}
+             */
+            farm_mode: "tracked" | "on_demand";
+            /** Strategy */
+            strategy?: string | null;
+            /** Town Hall Skip Lanes */
+            town_hall_skip_lanes?: string[];
+            /**
+             * War Auto
+             * @default false
+             */
+            war_auto: boolean;
+            /** War Windows */
+            war_windows?: components["schemas"]["WarWindow"][];
         };
         /** PresenceOut */
         PresenceOut: {
@@ -2326,6 +2353,41 @@ export interface components {
             section: string;
             /** Village */
             village: string;
+        };
+        /**
+         * VillagePreferences
+         * @description The stored document: the `POST plans` keys of `PlanPreferences` and the war keys (E39).
+         */
+        VillagePreferences: {
+            /** Composition */
+            composition?: number[];
+            /**
+             * Composition First
+             * @default false
+             */
+            composition_first: boolean;
+            /**
+             * Critical Path
+             * @default false
+             */
+            critical_path: boolean;
+            /**
+             * Farm Mode
+             * @default tracked
+             * @enum {string}
+             */
+            farm_mode: "tracked" | "on_demand";
+            /** Strategy */
+            strategy?: string | null;
+            /** Town Hall Skip Lanes */
+            town_hall_skip_lanes?: string[];
+            /**
+             * War Auto
+             * @default false
+             */
+            war_auto: boolean;
+            /** War Windows */
+            war_windows?: components["schemas"]["WarWindow"][];
         };
         /** VillageState */
         VillageState: {
@@ -3489,7 +3551,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlanPreferences"];
+                    "application/json": components["schemas"]["PreferencesOut"];
                 };
             };
             /** @description Unknown village (code village_not_found). */
@@ -3526,7 +3588,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PlanPreferences"];
+                "application/json": components["schemas"]["VillagePreferences"];
             };
         };
         responses: {
@@ -3536,7 +3598,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlanPreferences"];
+                    "application/json": components["schemas"]["PreferencesOut"];
                 };
             };
             /** @description Unknown village (code village_not_found). */

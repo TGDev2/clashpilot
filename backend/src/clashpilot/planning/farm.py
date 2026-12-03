@@ -34,10 +34,16 @@ def farm_targets(
     costs: Mapping[str, Mapping[str, int]],
     calendar: AvailabilityCalendar,
     now: int,
+    overdue: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """`{session_end, totals, payments}`: the planned starts of `rows` in `[now, session_end)`,
-    each with its effective cost (`costs`, by task id), and their sum per resource."""
+    """`{session_end, totals, payments}`: the planned starts of `rows` in `[now, session_end)`
+    and the `overdue` ones (E37, planned before `now`, still to launch), each at its planned
+    start with its effective cost (`costs`, by task id), and their sum per resource."""
     _, end = session(calendar, now, now + SESSION_LOOKAHEAD_S)
+    selected = [
+        *overdue,
+        *(r for r in rows if r["status"] == "planned" and now <= r["start"] < end),
+    ]
     payments = [
         {
             "task_id": row["task_id"],
@@ -45,8 +51,7 @@ def farm_targets(
             "at": row["start"],
             "cost": dict(costs.get(row["task_id"], {})),
         }
-        for row in sorted(rows, key=lambda r: (r["start"], r["task_id"]))
-        if row["status"] == "planned" and now <= row["start"] < end
+        for row in sorted(selected, key=lambda r: (r["start"], r["task_id"]))
     ]
     totals: dict[str, int] = {}
     for payment in payments:

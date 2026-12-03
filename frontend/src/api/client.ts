@@ -60,18 +60,18 @@ export function planBody(body: PlanBody): PlanRequest {
   return body as PlanRequest;
 }
 
-type PlanPreferences = components["schemas"]["PlanPreferences"];
-type PreferenceFlags = "critical_path" | "composition_first" | "farm_mode";
+type VillagePreferences = components["schemas"]["VillagePreferences"];
+type PreferenceFlags = "critical_path" | "composition_first" | "farm_mode" | "war_auto";
 /**
  * A preferences document of `GET/PUT .../preferences`, as stored: a key left out takes its server
  * default (the generated type marks the keys with a default required, as in `PlanBody`).
  */
-export type Preferences = Omit<PlanPreferences, PreferenceFlags> &
-  Partial<Pick<PlanPreferences, PreferenceFlags>>;
+export type Preferences = Omit<VillagePreferences, PreferenceFlags> &
+  Partial<Pick<VillagePreferences, PreferenceFlags>>;
 
 /** `body` as the typed client expects it; the keys left out take their server defaults. */
-export function preferencesBody(body: Preferences): PlanPreferences {
-  return body as PlanPreferences;
+export function preferencesBody(body: Preferences): VillagePreferences {
+  return body as VillagePreferences;
 }
 
 type ManualRequest = NonNullable<
