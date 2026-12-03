@@ -16,7 +16,10 @@ saturated lane (a lab with months of research on one slot). `critical_path` comp
 5. a backward pass against `finish_parallel` gives each task its float. It runs in continuous
    time, without the calendar: an approximation, the forward pass alone follows the calendar.
    Every task of a critical lane gets a float of 0, since that lane must never stop;
-6. `chains` keeps the longest paths of the set, one per `data_id`, at most three.
+6. `chains` keeps the longest paths of the set, one per `data_id`, at most three;
+7. `chain_s` gives each task of the set, and the target, the length of the longest chain that
+   remains behind it, itself included: its duration plus the longest `chain_s` of the tasks of
+   the set or the target requiring it (durations of the forward pass, so effective ones).
 
 Capacity and resources do not delay the chains: the work bounds stand for the capacity.
 
@@ -81,6 +84,7 @@ class CriticalPath:
     critical_lanes: tuple[str, ...]
     float_s: Mapping[str, int]
     chains: tuple[Chain, ...]
+    chain_s: Mapping[str, int]  # longest remaining chain behind each task of the set and target
 
 
 def current_level_ids(tasks: Sequence[Task], skip_lanes: Iterable[str] = ()) -> tuple[str, ...]:
@@ -234,6 +238,19 @@ def _floats(
     return {task.id: latest_finish[task.id] - early[task.id].finish for task in nodes}
 
 
+def _tails(nodes: Sequence[Task], early: Mapping[str, _Early]) -> dict[str, int]:
+    """Longest chain of `nodes` starting with each one: its duration plus the longest follower."""
+    inside = {task.id for task in nodes}
+    tails: dict[str, int] = {}
+    longest_follower: dict[str, int] = dict.fromkeys(inside, 0)
+    for task in reversed(_order(nodes)):
+        tails[task.id] = early[task.id].finish - early[task.id].start + longest_follower[task.id]
+        for name in task.requires:
+            if name in inside:
+                longest_follower[name] = max(longest_follower[name], tails[task.id])
+    return tails
+
+
 def _chains(members: Sequence[Task], early: Mapping[str, _Early]) -> tuple[Chain, ...]:
     inside = {task.id for task in members}
     last: dict[int, Task] = {}
@@ -267,6 +284,7 @@ def _empty() -> CriticalPath:
         critical_lanes=(),
         float_s={},
         chains=(),
+        chain_s={},
     )
 
 
@@ -321,6 +339,7 @@ def critical_path(problem: Problem, skip_lanes: Iterable[str] = ()) -> CriticalP
         critical_lanes=critical_lanes,
         float_s=floats,
         chains=_chains(members, early),
+        chain_s=_tails([*members, target], early),
     )
 
 
@@ -446,8 +465,14 @@ def prioritize_critical(problem: Problem, skip_lanes: Iterable[str] = ()) -> Pro
     together, so the simulated score of `rollout` also prefers delaying anything else. Engines
     hold no logic of their own for it. A problem without town hall task, or whose values are all
     zero, comes back unchanged.
+
+    When the work of a lane bounds the date (`bound.kind == "work"`), every task of the critical
+    lanes is critical, so these rules alone let the short ones go first. The tasks of those lanes
+    holding a `chain_s` (current set and target) are then ordered by the longest chain that
+    remains behind them (SPEC ADR-G3), see `_by_remaining_chain`.
     """
-    floats = critical_path(problem, skip_lanes).float_s
+    path = critical_path(problem, skip_lanes)
+    floats = path.float_s
     total = sum(task.value for task in problem.tasks)
     if not floats or total <= 0:
         return problem
@@ -462,4 +487,38 @@ def prioritize_critical(problem: Problem, skip_lanes: Iterable[str] = ()) -> Pro
             value += 2 * top_ratio * max(1, task.duration_s) + total
         return replace(task, value=value)
 
-    return replace(problem, tasks=tuple(raised(task) for task in problem.tasks))
+    tasks = tuple(raised(task) for task in problem.tasks)
+    if path.bound is not None and path.bound.kind == "work":
+        tasks = _by_remaining_chain(tasks, path, top_ratio)
+    return replace(problem, tasks=tasks)
+
+
+def _by_remaining_chain(
+    tasks: tuple[Task, ...], path: CriticalPath, top_ratio: float
+) -> tuple[Task, ...]:
+    """The tasks with those of the critical lanes holding a `chain_s` ordered by it.
+
+    With `r` the largest ratio of the problem before any raise (`top_ratio`) and `L` the longest
+    `chain_s` of the ordered tasks, such a task is worth `r * max(1, duration_s) * (1 + chain_s /
+    L)`: its ratio lies in `(r, 2r]` and grows strictly with its remaining chain, so under the
+    base policy's rule a longer chain always goes first and every ordered task goes before the
+    tasks without float of its lane (ratio at most `r`). The linear discount of the simulated score
+    makes `rollout` follow the same order. The values stay of the order of the problem's own, so
+    the other tasks keep their weight in that score (a huge value would make waiting for a login
+    worth more than finishing them). The task's own value no longer counts: on the lane that fixes
+    the date, the date comes first.
+    """
+    lanes = frozenset(path.critical_lanes)
+    ordered = {task.id for task in tasks if task.id in path.chain_s and task.lane in lanes}
+    if not ordered or top_ratio <= 0:
+        return tasks
+    longest = max(path.chain_s[name] for name in ordered)
+    return tuple(
+        replace(
+            task,
+            value=top_ratio * max(1, task.duration_s) * (1 + path.chain_s[task.id] / longest),
+        )
+        if task.id in ordered
+        else task
+        for task in tasks
+    )
