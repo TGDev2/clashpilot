@@ -33,12 +33,14 @@ params are the resolved values. Without preferences, nothing changes.
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import httpx
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -47,6 +49,7 @@ from starlette.concurrency import run_in_threadpool
 from clashpilot.api.errors import ApiError
 from clashpilot.api.routers.gamedata import ErrorBody
 from clashpilot.gamedata.pack import GamePack
+from clashpilot.ingest.official_api import WarDetectionError, fetch_wars
 from clashpilot.ingest.state import Resource, Village
 from clashpilot.planning.compile import MissingInputError
 from clashpilot.planning.critical import (
@@ -74,6 +77,7 @@ from clashpilot.planning.service import (
     create_plan,
     resolve_params,
 )
+from clashpilot.planning.wars import war_windows as detect_war_windows
 from clashpilot.schedule.expand import expand_windows
 from clashpilot.storage import journal as journal_store
 from clashpilot.storage import plans as store
@@ -132,8 +136,14 @@ class PlanRequest(PlanPreferences):
 
 def with_preferences(payload: PlanRequest, stored: dict[str, object]) -> PlanRequest:
     """`payload` with each preference key its body lacks taken from `stored` (a key present in
-    the body wins, whatever its value). `stored` was validated by `PlanPreferences` on PUT."""
-    missing = {key: value for key, value in stored.items() if key not in payload.model_fields_set}
+    the body wins, whatever its value). `stored` was validated by `PlanPreferences` on PUT. The
+    war keys of the preferences (E39) are not body keys
+    (the body's `war_windows` are `war_cwl`'s)."""
+    missing = {
+        key: value
+        for key, value in stored.items()
+        if key in PlanPreferences.model_fields and key not in payload.model_fields_set
+    }
     return payload.model_copy(update=missing) if missing else payload
 
 
@@ -480,6 +490,33 @@ def _invalid_goal(error: InvalidGoalError) -> ApiError:
     )
 
 
+def preference_windows(stored: Mapping[str, Any]) -> tuple[tuple[int, int], ...]:
+    """The manual war windows of a preferences document (validated on PUT)."""
+    windows = stored.get("war_windows", ())
+    return tuple(sorted((int(found["start"]), int(found["end"])) for found in windows))
+
+
+def _war_params(
+    request: Request, village_id: str, stored: Mapping[str, Any], now: int
+) -> dict[str, Any]:
+    """The E39 fields of `PlanParams` for a home plan: the manual windows of the preferences and,
+    when `war_auto` asks for it, the wars read from the official API; a missing token or a failed
+    reading only sets `war_detection_unavailable`."""
+    found: dict[str, Any] = {"preference_war_windows": preference_windows(stored)}
+    if stored.get("war_auto") is not True:
+        return found
+    settings = request.app.state.settings
+    transport: httpx.BaseTransport | None = request.app.state.coc_transport
+    if not settings.coc_token:
+        return {**found, "war_detection_unavailable": True}
+    try:
+        answers = fetch_wars(settings.coc_base_url, settings.coc_token, village_id, transport)
+    except WarDetectionError:
+        return {**found, "war_detection_unavailable": True}
+    detected = detect_war_windows(answers.current_war, answers.rounds, now)
+    return {**found, "detected_war_windows": detected}
+
+
 def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
     with open_db(_data_dir(request)) as connection:
         stored = preferences_store.preferences(connection, village_id, payload.base)
@@ -507,8 +544,11 @@ def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
     overrides = request.app.state.settings.planner_overrides
     with open_db(_data_dir(request)) as connection:
         found = store.latest_snapshot_row(connection, village_id)
-        if found is None:
-            raise _village_not_found(village_id)
+    if found is None:
+        raise _village_not_found(village_id)
+    if params.base == "home":
+        params = dataclasses.replace(params, **_war_params(request, village_id, stored, now))
+    with open_db(_data_dir(request)) as connection:
         snapshot_id, snapshot = found
         pack = store.active_pack(connection)
         if pack is None:

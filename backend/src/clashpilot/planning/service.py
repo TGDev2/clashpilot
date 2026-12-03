@@ -61,6 +61,7 @@ from clashpilot.planning.strategies import (
     load_strategies,
     prioritize_composition,
 )
+from clashpilot.planning.wars import DetectedWindow
 from clashpilot.schedule.profile import ScheduleProfile
 
 Profile = Literal["fast", "repro"]
@@ -72,6 +73,7 @@ AUTO_ENGINE = "auto"
 FALLBACK_ENGINE = "rollout"
 REPRODUCIBLE_ENGINES = frozenset({"baseline", "rollout"})
 NO_FARM_RATE = "no_farm_rate"
+WAR_DETECTION_UNAVAILABLE = "war_detection_unavailable"
 
 
 class UnknownEngineError(LookupError):
@@ -138,13 +140,19 @@ class PlanParams:
     composition_first: bool = False
     base: Village = HOME
     farm_mode: FarmMode = "tracked"
+    # E39: the windows of the village preferences and the wars detected through the official
+    # API, hero blackouts of a home plan whatever the strategy; the flag says the detection was
+    # asked for and failed.
+    preference_war_windows: tuple[tuple[int, int], ...] = ()
+    detected_war_windows: tuple[DetectedWindow, ...] = ()
+    war_detection_unavailable: bool = False
 
     @classmethod
     def from_json(cls, document: Mapping[str, Any]) -> Self:
         """The params stored as JSON; a plan stored before E16 has no strategy, before E24 no
         `critical_path` (false), before E29 no `town_hall_skip_lanes` (empty) nor
         `composition_first` (false), before E32 no `base` (home), before E34 no `farm_mode`
-        (tracked)."""
+        (tracked), before E39 no war window of the preferences nor detected."""
         goal = document.get("goal")
         return cls(
             horizon_days=int(document["horizon_days"]),
@@ -163,6 +171,16 @@ class PlanParams:
             composition_first=bool(document.get("composition_first", False)),
             base=_base(document.get("base", HOME)),
             farm_mode=_farm_mode(document.get("farm_mode", "tracked")),
+            preference_war_windows=tuple(
+                (int(start), int(end)) for start, end in document.get("preference_war_windows", ())
+            ),
+            detected_war_windows=tuple(
+                DetectedWindow(
+                    int(found["start"]), int(found["end"]), found["source"], str(found["label"])
+                )
+                for found in document.get("detected_war_windows", ())
+            ),
+            war_detection_unavailable=bool(document.get("war_detection_unavailable", False)),
         )
 
 
@@ -236,6 +254,23 @@ def resolve_params(
     )
 
 
+def hero_windows(params: PlanParams) -> tuple[tuple[int, int], ...]:
+    """The war windows a home plan blocks for its heroes besides the strategy's (E39)."""
+    if params.base != HOME:
+        return ()
+    detected = ((found.start, found.end) for found in params.detected_war_windows)
+    return (*params.preference_war_windows, *detected)
+
+
+def with_war_windows(problem: Problem, params: PlanParams) -> Problem:
+    """`problem` with the war windows of the plan added to its hero blackouts."""
+    windows = hero_windows(params)
+    if not windows:
+        return problem
+    blackouts = tuple(sorted({*problem.hero_blackouts, *windows}))
+    return dataclasses.replace(problem, hero_blackouts=blackouts)
+
+
 def strategy_objective(params: PlanParams) -> Objective:
     """The weights of the plan's strategy, or the default objective without strategy."""
     if params.strategy is None:
@@ -249,7 +284,8 @@ def strategy_objective(params: PlanParams) -> Objective:
 def with_strategy(problem: Problem, params: PlanParams) -> tuple[Problem, Objective]:
     """The compiled problem and the objective as the plan's strategy sees them, then with the
     values raised by criticality when the plan asks for `critical_path`, then with the composition
-    first when it asks for `composition_first`."""
+    first when it asks for `composition_first`. The war windows of a home plan (E39) block its
+    heroes whatever the strategy, in addition to those of `war_cwl`."""
     if params.strategy is None:
         problem, objective = problem, DEFAULT_OBJECTIVE
     else:
@@ -265,6 +301,7 @@ def with_strategy(problem: Problem, params: PlanParams) -> tuple[Problem, Object
             war_windows=params.war_windows,
             town_hall_skip_lanes=params.town_hall_skip_lanes,
         )
+    problem = with_war_windows(problem, params)
     if params.critical_path:
         problem = prioritize_critical(problem, params.town_hall_skip_lanes)
     if params.composition_first:
@@ -484,6 +521,8 @@ def describe(
     warnings = list(plan.warnings)
     if not on_demand and any(name not in inputs.manual.farm_rate for name in consumed):
         warnings.append(NO_FARM_RATE)
+    if params.war_detection_unavailable:
+        warnings.append(WAR_DETECTION_UNAVAILABLE)
     warnings = list(dict.fromkeys(warnings))
     reproducible = params.profile == "repro" or params.engine in REPRODUCIBLE_ENGINES
     digest = input_hash(

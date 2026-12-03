@@ -1,4 +1,5 @@
-"""Client of the official Clash of Clans API (GET /players/{tag}) and level matching.
+"""Client of the official Clash of Clans API: the player (GET /players/{tag}), level matching,
+and the wars of the player's clan (E39).
 
 The API gives troops, heroes, spells and hero equipment only: no building, timer or resource.
 The token is never written to a log or a message, and upstream messages are never forwarded.
@@ -6,7 +7,8 @@ The token is never written to a log or a message, and upstream messages are neve
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -31,6 +33,12 @@ KINDS = {
     "heroEquipment": frozenset({"equipment"}),
 }
 TIMEOUT_S = 10.0
+# The war detection runs inside `POST plans`: each request is short and the whole reading has a
+# budget, after which the plan is computed without the detected wars.
+WAR_TIMEOUT_S = 3.0
+WAR_BUDGET_S = 8.0
+UNKNOWN_WAR_TAG = "#0"  # a league war not created yet
+LEAGUE_STATES = frozenset({"preparation", "inWar"})
 
 
 class CocApiError(Exception):
@@ -165,3 +173,96 @@ def match_levels(
             elif exported[data_id] != level:
                 updated.append(ApiLevel(data_id, name, section, exported[data_id], level))
     return updated, conflicts
+
+
+class WarDetectionError(Exception):
+    """The wars could not be read: an error answer, a timeout or the budget spent. It carries no
+    detail, since upstream texts may hold the token."""
+
+
+@dataclass(frozen=True)
+class WarAnswers:
+    """What the detection read: the classic war (None without clan) and, per league round, the
+    clan's war (None for a round not created yet, `{}` for a round without war of the clan)."""
+
+    current_war: Mapping[str, Any] | None
+    rounds: tuple[Mapping[str, Any] | None, ...]
+
+
+def _tag(tag: str) -> str:
+    return quote(tag, safe="")
+
+
+def _war_tags(league_round: Any) -> list[str]:
+    tags = league_round.get("warTags") if isinstance(league_round, dict) else None
+    return [tag for tag in tags if isinstance(tag, str)] if isinstance(tags, list) else []
+
+
+def _takes_part(war: Mapping[str, Any], clan_tag: str) -> bool:
+    for side in ("clan", "opponent"):
+        team = war.get(side)
+        if isinstance(team, dict) and team.get("tag") == clan_tag:
+            return True
+    return False
+
+
+def fetch_wars(
+    base_url: str,
+    token: str,
+    player_tag: str,
+    transport: httpx.BaseTransport | None = None,
+    *,
+    budget_s: float = WAR_BUDGET_S,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> WarAnswers:
+    """Read the player's clan, its classic war, its league group and the clan's league wars.
+
+    `player_tag` is the export tag without `#`. A player without clan gives no war; a league group
+    answering 404 means no league. Raises `WarDetectionError` on anything else that fails.
+    """
+    root = base_url.rstrip("/")
+    deadline = monotonic() + budget_s
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with httpx.Client(transport=transport, timeout=WAR_TIMEOUT_S) as client:
+
+        def get(path: str, *, missing_ok: bool = False) -> Mapping[str, Any] | None:
+            if monotonic() > deadline:
+                raise WarDetectionError
+            try:
+                response = client.get(f"{root}{path}", headers=headers)
+            except httpx.HTTPError:
+                raise WarDetectionError from None
+            if missing_ok and response.status_code == 404:
+                return None
+            if response.status_code != 200:
+                raise WarDetectionError
+            try:
+                body = response.json()
+            except ValueError:
+                raise WarDetectionError from None
+            if not isinstance(body, dict):
+                raise WarDetectionError
+            return body
+
+        player = get(f"/players/%23{_tag(player_tag)}")
+        clan = player.get("clan") if player is not None else None
+        clan_tag = clan.get("tag") if isinstance(clan, dict) else None
+        if not isinstance(clan_tag, str) or not clan_tag:
+            return WarAnswers(None, ())
+        current_war = get(f"/clans/{_tag(clan_tag)}/currentwar")
+        group = get(f"/clans/{_tag(clan_tag)}/currentwar/leaguegroup", missing_ok=True)
+        rounds: list[Mapping[str, Any] | None] = []
+        if group is not None and group.get("state") in LEAGUE_STATES:
+            listed = group.get("rounds")
+            for league_round in listed if isinstance(listed, list) else []:
+                tags = _war_tags(league_round)
+                created = [tag for tag in tags if tag != UNKNOWN_WAR_TAG]
+                found: Mapping[str, Any] | None = None if len(created) < len(tags) else {}
+                for war_tag in created:
+                    war = get(f"/clanwarleagues/wars/{_tag(war_tag)}")
+                    if war is not None and _takes_part(war, clan_tag):
+                        found = war
+                        break
+                rounds.append(found)
+        return WarAnswers(current_war, tuple(rounds))
