@@ -42,6 +42,7 @@ from clashpilot.ingest.state import (
 )
 from clashpilot.planning.model import (
     ExcludedTask,
+    FarmMode,
     FrozenJob,
     Modifier,
     Policy,
@@ -697,12 +698,14 @@ def compile_problem(
     max_tasks: int = 400,
     journal: JournalState | None = None,
     base: Village = HOME,
+    farm_mode: FarmMode = "tracked",
 ) -> Problem:
     """The problem of planning the village `base` of `snapshot` from `now` for `horizon_days`
     days.
 
     `journal` is what happened since the export (E11): started jobs, stock observations and
-    payments, already replayed.
+    payments, already replayed. Under `farm_mode="on_demand"` (ADR-F1, E34) every resource of
+    the village is farmed on demand: no stock nor income is read or required, the caps stay.
     """
     journal = journal if journal is not None else JournalState()
     resources = RESOURCES_OF[base]
@@ -759,6 +762,8 @@ def compile_problem(
     consumed = {name for task in tasks for name, amount in task.cost.items() if amount > 0}
     known: set[str] = {name for name in manual.resources if name in resources}
     known |= {fact.resource for fact in journal.stock if fact.resource in resources}
+    if farm_mode == "on_demand":
+        known |= consumed
     missing = sorted(name for name in consumed if name not in known)
     if schedule_profile is None:
         missing.append("schedule_profile")
@@ -775,7 +780,14 @@ def compile_problem(
         lanes=lanes,
         tasks=tuple(tasks),
         frozen=tuple(frozen),
-        resources=_resources(manual, caps, consumed, now, journal, resources),
+        resources=_resources(manual, caps, consumed, now, journal, resources)
+        if farm_mode == "tracked"
+        else ResourceModel(
+            initial={},
+            cap=dict(caps),
+            income_per_hour={},
+            on_demand=frozenset(resources | consumed),
+        ),
         calendar=expand_windows(schedule_profile, now, horizon_end),
         policy=Policy(
             mode=rules.mode,

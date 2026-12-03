@@ -51,9 +51,13 @@ def _ceil_div(numerator: int, denominator: int) -> int:
 
 
 class Ledger:
-    """Stocks in units x 3600, with the caps and the hourly rates of the problem."""
+    """Stocks in units x 3600, with the caps and the hourly rates of the problem.
 
-    __slots__ = ("caps", "clock", "rates", "stock")
+    A resource of `on_demand` (ADR-F1) holds no stock: a payment only has to fit, with the other
+    payments of the same instant (`farmed`), within its cap, as `simulate` judges it.
+    """
+
+    __slots__ = ("caps", "clock", "farmed", "on_demand", "rates", "stock")
 
     def __init__(self, problem: Problem) -> None:
         model = problem.resources
@@ -66,13 +70,18 @@ class Ledger:
         self.caps: dict[str, int | None] = {
             name: model.cap[name] * SCALE if name in model.cap else None for name in names
         }
+        self.on_demand = model.on_demand
         self.stock: dict[str, int] = {}
         for name in names:
-            level = model.initial.get(name, 0) * SCALE
+            level = model.initial.get(name, 0) * SCALE if name not in self.on_demand else 0
             limit = self.caps[name]
             self.stock[name] = min(level, limit) if limit is not None else level
-        self.rates: dict[str, int] = {name: model.income_per_hour.get(name, 0) for name in names}
+        self.rates: dict[str, int] = {
+            name: model.income_per_hour.get(name, 0) if name not in self.on_demand else 0
+            for name in names
+        }
         self.clock = problem.now
+        self.farmed: dict[str, int] = {}  # on-demand units x 3600 paid at `clock`
 
     def clone(self) -> Ledger:
         other = object.__new__(Ledger)
@@ -80,6 +89,8 @@ class Ledger:
         other.rates = self.rates
         other.stock = dict(self.stock)
         other.clock = self.clock
+        other.on_demand = self.on_demand
+        other.farmed = dict(self.farmed)
         return other
 
     def level_at(self, name: str, t: int) -> int:
@@ -94,9 +105,21 @@ class Ledger:
         for name in self.stock:
             self.stock[name] = self.level_at(name, to)
         self.clock = to
+        self.farmed.clear()
+
+    def _fits(self, name: str, needed: int, t: int) -> bool:
+        """Does an on-demand payment of `needed` at `t >= clock` stay within the cap?"""
+        limit = self.caps.get(name)
+        paid = self.farmed.get(name, 0) if t == self.clock else 0
+        return limit is None or paid + needed <= limit
 
     def affordable(self, cost: Mapping[str, int], t: int) -> bool:
-        return all(self.level_at(name, t) >= amount * SCALE for name, amount in cost.items())
+        return all(
+            self._fits(name, amount * SCALE, t)
+            if name in self.on_demand
+            else self.level_at(name, t) >= amount * SCALE
+            for name, amount in cost.items()
+        )
 
     def fundable_at(self, cost: Mapping[str, int], t: int) -> int | None:
         """First instant at or after `t` where `cost` is affordable; None if it never is."""
@@ -106,6 +129,10 @@ class Ledger:
             limit = self.caps.get(name)
             if limit is not None and limit < needed:
                 return None
+            if name in self.on_demand:
+                if not self._fits(name, needed, t):
+                    when = max(when, t + 1)  # the next instant pays nothing yet
+                continue
             level = self.level_at(name, t)
             if level >= needed:
                 continue
@@ -118,7 +145,10 @@ class Ledger:
     def pay(self, cost: Mapping[str, int], t: int) -> None:
         self.advance(t)
         for name, amount in cost.items():
-            self.stock[name] = max(0, self.stock.get(name, 0) - amount * SCALE)
+            if name in self.on_demand:
+                self.farmed[name] = self.farmed.get(name, 0) + amount * SCALE
+            else:
+                self.stock[name] = max(0, self.stock.get(name, 0) - amount * SCALE)
 
 
 class State:

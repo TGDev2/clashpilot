@@ -9,7 +9,8 @@ each pair come from `effective_duration` and `effective_cost`, so the modifiers 
 fallback; durations are rounded up to the grid for the lane intervals only, every other rule uses
 the exact instants. Lanes: `add_cumulative` for identical builders, `add_no_overlap` for the lab
 and the other unary lanes, the slots being assigned afterwards by interval colouring. Stocks follow
-ADR-6: one linear ledger per resource and per step, with an explicit non-negative loss over the cap.
+ADR-6: one linear ledger per resource and per step, with an explicit non-negative loss over the cap;
+an on-demand resource (ADR-F1) has no ledger, only its payments of one slot within the cap.
 Forbidden ends, availability and frozen prerequisites simply remove candidate slots. The objective
 is the score of SPEC section 4 linearised with exact rational coefficients when they fit, the ratios
 taking the number of tasks of the starting plan as denominator. Every variable gets a hint from the
@@ -506,6 +507,9 @@ class _Builder:
         needed_at_end = self._stock_at_window_end() if fixed_costs else {}
         units, grid = self.units, self.grid
         for name in names:
+            if name in resources.on_demand:
+                self._farmed(model, variables, name)
+                continue
             income = resources.income_per_hour.get(name, 0) * grid // math.gcd(3600, grid)
             cap = resources.cap.get(name)
             cap_units = cap * units if cap is not None else None
@@ -553,6 +557,24 @@ class _Builder:
                 hint_level = max(0, hint_before - hinted_spend.get(k, 0))
                 variables.hints.append((level, hint_level))
             self.spill_vars[name] = spill_vars
+
+    def _farmed(self, model: cp_model.CpModel, variables: _Vars, name: str) -> None:
+        """An on-demand resource (ADR-F1): no ledger, only the payments of one slot (one start
+        instant) within the cap."""
+        cap = self.problem.resources.cap.get(name)
+        if cap is None:
+            return
+        spending: dict[int, list[tuple[int, Any]]] = {}
+        for found in self.candidates.values():
+            for candidate in found:
+                amount = candidate.cost.get(name, 0)
+                if amount:
+                    spending.setdefault(candidate.slot, []).append(
+                        (amount, variables.x[candidate.task.id, candidate.slot])
+                    )
+        for terms in spending.values():
+            if sum(amount for amount, _ in terms) > cap:
+                model.add(sum(amount * x for amount, x in terms) <= cap)
 
     def _stock_at_window_end(self) -> dict[str, int]:
         """Stock (in model units) the starting plan holds when the window ends, before payments."""

@@ -42,12 +42,15 @@ export function baseParams(base: Base): { base?: "builder" } {
 }
 
 type PlanRequest = components["schemas"]["PlanRequest"];
-/** The options of `POST .../plans` that take a server default: false, and the home village. */
-type PlanFlags = "critical_path" | "composition_first" | "base";
+/**
+ * The options of `POST .../plans` that take a server default: false, the home village, and the
+ * tracked resource mode.
+ */
+type PlanFlags = "critical_path" | "composition_first" | "base" | "farm_mode";
 /**
  * A `POST .../plans` body. The server gives `critical_path` and `composition_first` their default
- * (false) and `base` the home village when they are left out, although the generated type marks
- * them required: openapi-typescript drops the `?` of any field with a default.
+ * (false), `base` the home village and `farm_mode` "tracked" when they are left out, although the
+ * generated type marks them required: openapi-typescript drops the `?` of any field with a default.
  */
 export type PlanBody = Omit<PlanRequest, PlanFlags> & Partial<Pick<PlanRequest, PlanFlags>>;
 
