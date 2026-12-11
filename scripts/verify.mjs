@@ -6,10 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { BACKEND, FRONTEND, PYTEST_CONFIG, ROOT, ensureEnvironment, quote, venvPython } from './lib/env.mjs';
 
 const LANE_TIMEOUT_MS = 180_000;
-// Frozen acceptance files whose committed import block was sorted before a package it imports
-// existed. Neither they nor the lint settings frozen with them may change, so the exception
-// lives here, one file and one rule each.
-const FROZEN_IMPORT_LAYOUTS = ['tests/acceptance/test_cpsat_planner_acceptance.py:I001'];
+// Frozen acceptance files whose committed layout breaks a lint rule: an import block sorted before
+// a package it imports existed (I001), an audit probe copied verbatim with long lines (E501).
+// Neither they nor the lint settings frozen with them may change, so the exceptions live here, one
+// file and one rule each (`ruff check --extend-per-file-ignores`).
+const FROZEN_IMPORT_LAYOUTS = [
+  'tests/acceptance/test_cpsat_planner_acceptance.py:I001',
+  'tests/unit/audit_c11_test.py:E501',
+];
+// Frozen files committed outside the ruff format, left out of `ruff format --check` one by one.
+const FROZEN_FORMAT_EXCLUDES = ['tests/unit/audit_c11_test.py'];
 // Frozen form tests type about 100 keys (user-event: ~25 ms a key in jsdom), so under four parallel
 // lanes they overrun Vitest's 5 s default. Set here, not in vite.config.ts, which drives the frozen tests.
 const FRONTEND_TEST_TIMEOUT_MS = 20_000;
@@ -74,6 +80,7 @@ export async function runLanes(lanes, { timeoutMs }) {
 function projectLanes() {
   const py = quote(venvPython());
   const frozenLayouts = FROZEN_IMPORT_LAYOUTS.map((entry) => ` --extend-per-file-ignores ${entry}`).join('');
+  const frozenFormats = FROZEN_FORMAT_EXCLUDES.map((entry) => ` --extend-exclude ${entry}`).join('');
   const nodeTests = readdirSync(join(ROOT, 'scripts'))
     .filter((file) => file.endsWith('.test.mjs'))
     .map((file) => `scripts/${file}`);
@@ -83,7 +90,7 @@ function projectLanes() {
       name: 'backend-lint',
       command: [
         `${py} -m ruff check .${frozenLayouts}`,
-        `${py} -m ruff format --check .`,
+        `${py} -m ruff format --check .${frozenFormats}`,
         `${py} -m mypy --strict src`,
       ].join(' && '),
       cwd: BACKEND,
