@@ -95,17 +95,38 @@ Limites :
   débloqué, comptez-le vous-même dans « Nombre de constructeurs » ;
 - les niveaux payables « en or ou en élixir » des ouvriers sont écartés du pack et signalés.
 
-## Ressources et préférences
+## Ce que ClashPilot ne gère plus : les ressources
 
 Le plan ne suit pas vos ressources : c'est à vous de réunir ce qu'il faut pour chaque amélioration.
-Il ne demande ni stock ni revenu et ne retarde rien faute de fonds ; « Que faire maintenant ? »
-n'affiche aucun coût. Le coût d'un niveau reste visible dans sa fiche (Données de jeu).
 
-**Préférences enregistrées.** Les choix de la page **Stratégie** (stratégie, composition, options
-de l'Hôtel de Ville) sont enregistrés comme préférences du village affiché, sur le serveur : le
-bouton de calcul de la page Stratégie les enregistre avant de calculer. Chaque nouveau plan les
-reprend ensuite, y compris celui du bouton « Calculer mon plan » de Que faire maintenant ?. Sans
-préférence enregistrée, tout se calcule comme avant.
+- Le plan ne retarde plus une amélioration faute de ressources : il ne demande ni stock ni revenu.
+- Les remparts, qui n'ont pas de durée, sortent du plan et ne sont plus recommandés.
+- Il n'y a plus de prévision de stock ni de « à farmer avant », et plus de page Ressources.
+- Les runes sortent du conseiller d'objets magiques, comme le coût des assistants.
+- Les événements et le Pass or ne portent que des durées : aucune réduction de coût.
+- Le coût d'un niveau reste lisible dans la fiche d'un niveau (Données de jeu), et « Que faire maintenant ? » n'affiche aucun coût.
+
+## Préférences enregistrées
+
+Les choix de la page **Stratégie** (stratégie, composition, options de l'Hôtel de Ville) sont
+enregistrés comme préférences du village affiché, sur le serveur : le bouton de calcul de la page
+Stratégie les enregistre avant de calculer. Chaque nouveau plan les reprend ensuite, y compris
+celui du bouton « Calculer mon plan » de Que faire maintenant ?. Sans préférence enregistrée, tout
+se calcule comme avant.
+
+## Mise à jour de la base et copie de sauvegarde
+
+Une mise à jour qui supprime des données de l'ancienne gestion des ressources (historique des
+stocks saisis, revenus, mode de farm) copie d'abord la base : au premier démarrage sur une base
+déjà utilisée, le fichier `clashpilot.before-0012_drop_resources.db` (modèle
+`clashpilot.before-0012_*.db`) apparaît dans le dossier de données (`data/`, ou
+`CLASHPILOT_DATA_DIR`). La copie n'est faite qu'une fois et n'est jamais écrasée.
+
+Pour restaurer la base à la main : arrêtez ClashPilot, puis dans le dossier de données copiez
+`clashpilot.before-0012_drop_resources.db` en `clashpilot.db` (remplacez le fichier, et supprimez
+les fichiers `clashpilot.db-wal` et `clashpilot.db-shm` s'ils existent). Relancez ensuite une
+version de ClashPilot d'avant cette mise à jour : la version actuelle migrerait de nouveau la base
+restaurée.
 
 ## Date d'Hôtel de Ville et chemin critique
 
@@ -135,10 +156,9 @@ recommande aucune option, et rien n'est enregistré.
 
 **Les limites.**
 
-- La date d'une chaîne est calculée sans la capacité des files ni les ressources : elle suppose un
-  ouvrier libre et un stock suffisant à chaque étape. La capacité n'intervient que dans la borne de
-  travail de chaque file, et les ressources dans aucune des deux : la date réelle peut être plus
-  tardive.
+- La date d'une chaîne est calculée sans la capacité des files : elle suppose un ouvrier libre à
+  chaque étape. La capacité n'intervient que dans la borne de travail de chaque file : la date
+  réelle peut être plus tardive.
 - La marge est calculée sans les horaires de jeu.
 - Toutes ces dates sont des estimations, qui changent avec votre export, votre saisie manuelle et
   vos horaires. La comparaison de la page `/hdv` repose sur des plans simulés, établis sur le dernier
