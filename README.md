@@ -59,8 +59,8 @@ Un pack ne doit pas dépasser 5 Mo.
    la page « Changements » montre ce qui a bougé. Si un boost était actif lors de l'export, **Que
    faire maintenant ?** vous le signale (et une potion d'ouvrier décrite par le pack de données
    avance les travaux d'ouvrier en cours) : réimportez votre village une fois le boost terminé.
-3. Complétez la **Saisie manuelle** (nombre de constructeurs ; le plan ne lit ni les ressources
-   en stock ni le revenu par heure) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
+3. Complétez la **Saisie manuelle** (nombre de constructeurs, objets magiques, événements du jeu ;
+   le plan ne lit aucune ressource) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
    pas, jamais compté comme zéro.
 4. Renseignez vos horaires dans **Réglages**, puis calculez votre plan dans **Que faire
    maintenant ?**.
@@ -73,9 +73,9 @@ son or et son élixir ne sont pas partagés.
 1. **Reconstruisez le pack de données** avec la commande ci-dessus, à partir d'un jeu de données qui
    contient le dossier `builder`, puis importez-le, activez-le et réimportez votre export. Un pack
    sans objet de la base des ouvriers donne un plan vide pour elle.
-2. Page **Importer**, section « Saisie manuelle » : saisissez le nombre d'« Ouvriers de la base »,
-   l'« Or des ouvriers » et l'« Élixir des ouvriers » (et leurs revenus par heure si vous les
-   connaissez). Sans nombre d'ouvriers saisi, il est estimé d'après les améliorations de bâtiments
+2. Page **Importer**, section « Saisie manuelle » : saisissez le nombre d'« Ouvriers de la base ».
+   L'or des ouvriers et l'élixir des ouvriers ne se saisissent pas : le plan ne lit aucune
+   ressource. Sans nombre d'ouvriers saisi, il est estimé d'après les améliorations de bâtiments
    en cours dans l'export, au moins 1, et marqué « Estimé ». Chaque événement du jeu saisi porte son
    village.
 3. En haut de l'application, dans **Village affiché**, choisissez « Village principal » ou « Base
@@ -89,8 +89,7 @@ Limites :
 - les pages Scénarios et Objets magiques sont disponibles pour le village principal
   seulement ;
 - les rappels et l'export vers l'agenda (`.ics`) suivent le plan du village principal ;
-- sur le tableau de bord, les stocks et le nombre de constructeurs restent ceux du village
-  principal ; les listes des éléments et des améliorations en cours couvrent les deux villages ;
+- sur le tableau de bord, le nombre de constructeurs reste celui du village principal ; les listes des éléments et des améliorations en cours couvrent les deux villages ;
 - l'accélération de la Tour de l'horloge et l'effet des aides ne sont pas modélisés ;
 - le Contrôle de B.O.B n'est pas relié au village principal : une fois l'ouvrier qu'il lui apporte
   débloqué, comptez-le vous-même dans « Nombre de constructeurs » ;
@@ -177,8 +176,8 @@ chaque fin d'amélioration devient un événement avec une alarme.
 
 La synchronisation avec l'API officielle de Clash of Clans est facultative et limitée :
 
-- elle ne lit que les niveaux des troupes, des héros, des sorts et de l'équipement ; les bâtiments,
-  les ressources et les améliorations en cours viennent de l'export et de la saisie manuelle ;
+- elle ne lit que les niveaux des troupes, des héros, des sorts et de l'équipement ; les bâtiments
+  et les améliorations en cours viennent de l'export, le nombre de constructeurs de la saisie manuelle ;
 - elle exige un jeton, lu uniquement dans la variable d'environnement `CLASHPILOT_COC_TOKEN` (il
   n'est jamais saisi dans l'interface ni enregistré) ; l'API officielle limite aussi le jeton à
   certaines adresses IP ;

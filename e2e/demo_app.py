@@ -50,8 +50,6 @@ def _load(app: FastAPI) -> str:
     exported = {**_fixture("export.json"), "timestamp": now - 60}
     village = str(exported["tag"]).lstrip("#")
     manual = _fixture("manual.json")
-    for resource in manual.get("resources", {}).values():
-        resource["as_of"] = now - 60
     steps = [
         client.post("/api/gamedata/packs", json=pack),
         client.put(f"/api/gamedata/packs/{pack['pack_id']}/active"),
