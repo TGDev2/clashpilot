@@ -1,7 +1,7 @@
 // node scripts/bench.mjs <command> [options]: the planning bench (backend/planbench, SPEC 4.6),
 // run by the Python of backend/.venv with backend/ as working folder. Relative paths are read
 // from the folder the command was launched in. Commands: generate, run, local, maintainability,
-// summary; `node scripts/bench.mjs <command> --help` lists the options.
+// summary, compare, report, experiments; `node scripts/bench.mjs <command> --help` lists the options.
 import { spawnSync } from 'node:child_process';
 import { BACKEND, ensureEnvironment, venvPython } from './lib/env.mjs';
 
