@@ -564,7 +564,6 @@ def test_the_manual_events_are_used(tmp_path: Path) -> None:
         "end": NOW + 400 * DAY,
         "lane": "builder",
         "duration_pct": 50,
-        "cost_pct": 100,
     }
     put_manual(v, manual_doc(events=[event]))
 

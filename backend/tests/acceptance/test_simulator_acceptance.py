@@ -1018,7 +1018,6 @@ def test_manual_events_become_modifiers() -> None:
         "end": NOW + 3 * HOUR,
         "lane": "builder",
         "duration_pct": 80,
-        "cost_pct": 70,
     }
     prob = compiled(
         village((TH, 1, 1), (CANNON, 1, 1)), simple_pack(), typed=manual(events=[event])

@@ -63,16 +63,8 @@ def _export() -> dict[str, Any]:
 
 
 def _manual() -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
-    res = {"status": "confirmed", "as_of": NOW - 3600}
     return {
-        "resources": {
-            "gold": {"value": 100000, **res},
-            "elixir": {"value": 50000, **res},
-            "dark_elixir": {"value": 5000, **res},
-        },
         "builders_total": 3,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
         "magic_items": {},
     }
 

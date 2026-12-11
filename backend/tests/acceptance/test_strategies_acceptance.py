@@ -739,20 +739,9 @@ def export_doc() -> dict[str, Any]:
     }
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-
 def manual_doc() -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
     return {
-        "resources": {
-            "gold": resource(100_000),
-            "elixir": resource(50_000),
-            "dark_elixir": resource(5_000),
-        },
         "builders_total": 3,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
         "magic_items": {},
     }
 

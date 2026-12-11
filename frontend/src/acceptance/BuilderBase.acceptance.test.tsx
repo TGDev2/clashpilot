@@ -32,9 +32,8 @@
  * principal seulement" and send no request at all.
  *
  * Manual input (`#saisie` of `/importer`, whatever the selector)
- * - Fields "Or des ouvriers", "Élixir des ouvriers" (resources `builder_gold`, `builder_elixir`,
- *   status "confirmed" unless chosen) and "Ouvriers de la base" (`builder_base_builders`), filled
- *   with the saved values. A blank field sends no key.
+ * - Field "Ouvriers de la base" (`builder_base_builders`), filled with the saved value. A blank
+ *   field sends no key.
  * - Each event has a native `<select>` labelled "Village de l'événement", "Village principal" by
  *   default (whatever the banner) or "Base des ouvriers"; the event is sent with `base: "builder"`
  *   for the second, and with `base: "home"` or no `base` for the first.
@@ -330,7 +329,6 @@ const STATE = {
   unknown_ids: [],
   unknown_sections: [],
   warnings: [],
-  resources: {},
   builders: PROVENANCE,
   builder_base_builders: PROVENANCE,
 };
@@ -377,13 +375,9 @@ type World = {
 
 const EMPTY_MANUAL = {
   village_id: TAG,
-  resources: {},
   builders_total: null,
   builder_base_builders: null,
   magic_items: {},
-  gold_pass: {},
-  farm_rate: {},
-  storage_override: {},
   events: [],
   source: "manual",
   updated_at: null,
@@ -1011,7 +1005,7 @@ async function openManual(manual?: unknown): Promise<User> {
   installFetch(world({ manual }));
   open("/importer");
   render(<App />);
-  await waitFor(() => expect(field("Or")).toBeDefined());
+  await waitFor(() => expect(field("Ouvriers de la base")).toBeDefined());
   return userEvent.setup();
 }
 
@@ -1022,56 +1016,35 @@ async function save(user: User): Promise<Record<string, unknown>> {
 
 describe("manual input of the builder base", () => {
   it.each([HOME, BUILDER] as const)(
-    "sends the resources and builders typed with « %s » shown",
+    "sends the builders typed with « %s » shown",
     async (village) => {
       const user = await openManual();
       await choose(user, village);
-      await user.type(await within(saisie()).findByLabelText("Or des ouvriers"), "700");
-      await user.type(field("Élixir des ouvriers"), "800");
-      await user.type(field("Ouvriers de la base"), "3");
+      await user.type(await within(saisie()).findByLabelText("Ouvriers de la base"), "3");
 
       const body = await save(user);
-      expect(body.resources).toMatchObject({
-        builder_gold: { value: 700, status: "confirmed" },
-        builder_elixir: { value: 800, status: "confirmed" },
-      });
-      expect(Object.keys(body.resources as object).sort()).toEqual([
-        "builder_elixir",
-        "builder_gold",
-      ]);
       expect(body.builder_base_builders).toBe(3);
     },
   );
 
   it("sends no key for a builder base field left blank", async () => {
     const user = await openManual();
-    expect(field("Or des ouvriers").value).toBe("");
-    expect(field("Élixir des ouvriers").value).toBe("");
     expect(field("Ouvriers de la base").value).toBe("");
-    await user.type(field("Or"), "5000");
 
     const body = await save(user);
-    expect(Object.keys(body.resources as object)).toEqual(["gold"]);
     expect(body).not.toHaveProperty("builder_base_builders");
   });
 
   it("shows the saved values and no longer sends the ones cleared", async () => {
-    const typed = (value: number) => ({ value, status: "confirmed", as_of: NOW, source: "manual" });
     const user = await openManual({
       ...EMPTY_MANUAL,
-      resources: { builder_gold: typed(700), builder_elixir: typed(800) },
       builder_base_builders: 3,
       updated_at: NOW,
     });
-    await waitFor(() => expect(field("Or des ouvriers").value).toBe("700"));
-    expect(field("Élixir des ouvriers").value).toBe("800");
-    expect(field("Ouvriers de la base").value).toBe("3");
-    await user.clear(field("Or des ouvriers"));
+    await waitFor(() => expect(field("Ouvriers de la base").value).toBe("3"));
     await user.clear(field("Ouvriers de la base"));
 
     const body = await save(user);
-    expect(Object.keys(body.resources as object)).toEqual(["builder_elixir"]);
-    expect(body.resources).toMatchObject({ builder_elixir: { value: 800 } });
     expect(body).not.toHaveProperty("builder_base_builders");
   });
 });
@@ -1128,7 +1101,6 @@ describe("village of a game event", () => {
       start: NOW,
       end: NOW + DAY,
       duration_pct: 80,
-      cost_pct: 100,
       base,
     });
     const user = await openManual({

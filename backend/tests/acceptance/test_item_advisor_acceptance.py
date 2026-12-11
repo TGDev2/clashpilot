@@ -244,10 +244,6 @@ def main_export() -> dict[str, Any]:
     )
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-
 MAIN_ITEMS = {
     "book_of_building": 1,
     "book_of_fighting": 0,
@@ -258,7 +254,6 @@ MAIN_ITEMS = {
 
 def manual_doc(*, magic_items: Mapping[str, int] = MAIN_ITEMS) -> dict[str, Any]:
     return {
-        "resources": {"gems": resource(500)},
         "builders_total": BUILDERS,
         "magic_items": dict(magic_items),
     }

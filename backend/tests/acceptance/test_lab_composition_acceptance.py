@@ -27,8 +27,8 @@ Shapes that the task text leaves open are fixed here:
 Every test goes through HTTP, with engine `rollout` and profile `repro`, on the fictional pack
 `backend/tests/fixtures/packs/fictional_pack_critical.json` and the export
 `backend/tests/fixtures/exports/fictional_export_critical.json` (exported one hour before `NOW` =
-2026-11-27T08:00:00Z). The E29 village changes them through the API only: two builders, every
-resource plentiful, always available, no sleep; the two lab researches of the scout (levels 2 and 3)
+2026-11-27T08:00:00Z). The E29 village changes them through the API only: two builders, always
+available, no sleep; the two lab researches of the scout (levels 2 and 3)
 last 40 and 60 days (manual corrections of the pack), so the lab holds 101 days of work, longer than
 the 90-day horizon, as the real lab of ADR-CP5. The sapper's 1-day research stays outside the
 composition `[SCOUT]`: today's plan starts it first while the scout's level 2 is ready, even with
@@ -162,18 +162,8 @@ def export_doc() -> dict[str, Any]:
     return doc
 
 
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
-def manual_doc(elixir: int = 1_000_000) -> dict[str, Any]:
-    return {
-        "resources": {
-            "gold": stock(1_000_000),
-            "elixir": stock(elixir),
-            "dark_elixir": stock(1_000_000),
-        }
-    }
+def manual_doc() -> dict[str, Any]:
+    return {}
 
 
 PROFILE = {
@@ -208,7 +198,7 @@ def ok(response: Any, *codes: int) -> Any:
 
 
 def lab_village(tmp_path: Path) -> Village:
-    """Two builders, plentiful resources, the scout's lab levels last 40 and 60 days."""
+    """Two builders, the scout's lab levels last 40 and 60 days."""
     clock = Clock(NOW)
     settings = Settings(data_dir=tmp_path, frontend_dist=tmp_path / "no-dist")
     v = Village(TestClient(create_app(settings, clock=clock)), clock, tmp_path)

@@ -136,16 +136,13 @@ def manual_doc(*, events: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     return {"events": [dict(event) for event in events]}
 
 
-def modifier(
-    lane: str, start: int, end: int, *, duration_pct: int, cost_pct: int = 100
-) -> dict[str, Any]:
+def modifier(lane: str, start: int, end: int, *, duration_pct: int) -> dict[str, Any]:
     return {
         "label": "Bonus fictif",
         "start": start,
         "end": end,
         "lane": lane,
         "duration_pct": duration_pct,
-        "cost_pct": cost_pct,
     }
 
 
@@ -476,10 +473,8 @@ def test_the_date_gain_ignores_a_modifier_over_before_the_action_starts(tmp_path
 
 
 def test_a_modifier_that_does_not_shorten_gives_no_date_gain(tmp_path: Path) -> None:
-    for index, (duration_pct, cost_pct) in enumerate(((100, 50), (150, 100))):
-        events = [
-            modifier("builder", NOW, NOW + 60 * DAY, duration_pct=duration_pct, cost_pct=cost_pct)
-        ]
+    for index, duration_pct in enumerate((100, 150)):
+        events = [modifier("builder", NOW, NOW + 60 * DAY, duration_pct=duration_pct)]
         v = village(tmp_path / str(index), manual=manual_doc(events=events))
         plan = make_plan(v)
         assert plan[HERO_TASKS[0]]["start"] == NOW

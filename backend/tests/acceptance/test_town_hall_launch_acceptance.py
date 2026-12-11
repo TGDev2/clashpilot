@@ -197,16 +197,13 @@ def manual_doc(events: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     return {"events": [dict(event) for event in events]}
 
 
-def event(
-    end: int, *, lane: str = BUILDER, duration_pct: int = 50, cost_pct: int = 100
-) -> dict[str, Any]:
+def event(end: int, *, lane: str = BUILDER, duration_pct: int = 50) -> dict[str, Any]:
     return {
         "label": "Remise imaginaire",
         "start": NOW - HOUR,
         "end": end,
         "lane": lane,
         "duration_pct": duration_pct,
-        "cost_pct": cost_pct,
     }
 
 
@@ -909,12 +906,12 @@ def test_discount_edge_starts_awake_and_ends_awake_under_strict(tmp_path: Path) 
     "modifier",
     [
         None,
-        event(NOW + 10 * DAY + 7 * HOUR, duration_pct=100, cost_pct=50),
+        event(NOW + 10 * DAY + 7 * HOUR, duration_pct=100),
         event(NOW + 10 * DAY + 7 * HOUR, lane="lab"),
         event(NOW + 6 * HOUR),
         event(NOW + 80 * DAY),
     ],
-    ids=["none", "cost-only", "lab-lane", "ends-before-t-star", "ends-after-the-town-hall"],
+    ids=["none", "no-reduction", "lab-lane", "ends-before-t-star", "ends-after-the-town-hall"],
 )
 def test_discount_edge_exists_only_for_a_builder_reduction_ending_in_between(
     tmp_path: Path, modifier: Mapping[str, Any] | None

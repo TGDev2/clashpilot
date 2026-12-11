@@ -1,6 +1,6 @@
 // Sonde S05a (H05) : enregistrer la saisie manuelle ne doit pas effacer les événements du jeu.
-// PUT /manual remplace tout l'état saisi : le formulaire doit renvoyer les `events`,
-// `gold_pass` et `storage_override` déjà enregistrés qu'il n'affiche pas.
+// PUT /manual remplace tout l'état saisi : le formulaire doit renvoyer les `events` déjà
+// enregistrés.
 // A placer dans frontend/src/pages/import/ pour l'exécuter.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,16 +13,11 @@ const EVENT = {
   end: NOW + 7 * 86_400,
   lane: "builder",
   duration_pct: 80,
-  cost_pct: 80,
 };
 const SAVED = {
   village_id: "P2Y8QQ0",
-  resources: { gold: { value: 1000, status: "confirmed", as_of: NOW, source: "manual" } },
   builders_total: 5,
   magic_items: {},
-  gold_pass: {},
-  farm_rate: {},
-  storage_override: { gold: 25_000_000 },
   events: [EVENT],
   source: "manual",
   updated_at: NOW,
@@ -47,10 +42,9 @@ it("S05a keeps the saved events when the manual form is saved", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Enregistrer la saisie" }));
   await waitFor(() => expect(putBody).toBeDefined());
   expect(putBody?.events, "S05a events erased by the manual form").toEqual([EVENT]);
-  expect(putBody?.storage_override, "S05a storage_override erased").toEqual({ gold: 25_000_000 });
 });
 
-it("sends a game event typed in the form as percentages of the base value", async () => {
+it("sends a game event typed in the form as a percentage of the base duration", async () => {
   let putBody: Record<string, unknown> | undefined;
   vi.stubGlobal("fetch", async (input: Request | string) => {
     const request = input instanceof Request ? input : new Request(new URL(input, "http://x"));
@@ -69,7 +63,6 @@ it("sends a game event typed in the form as percentages of the base value", asyn
   await user.type(screen.getByLabelText("Début"), "2027-01-10T08:00");
   await user.type(screen.getByLabelText("Fin"), "2027-01-17T08:00");
   await user.type(screen.getByLabelText("Réduction de durée (%)"), "20");
-  await user.type(screen.getByLabelText("Réduction de coût (%)"), "50");
   await user.click(screen.getByRole("button", { name: "Enregistrer la saisie" }));
   await waitFor(() => expect(putBody).toBeDefined());
   expect(putBody?.events).toEqual([
@@ -79,7 +72,6 @@ it("sends a game event typed in the form as percentages of the base value", asyn
       start: Date.parse("2027-01-10T08:00") / 1000,
       end: Date.parse("2027-01-17T08:00") / 1000,
       duration_pct: 80,
-      cost_pct: 50,
     },
   ]);
 });

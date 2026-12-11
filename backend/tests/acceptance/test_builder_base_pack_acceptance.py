@@ -589,15 +589,7 @@ def test_compiling_the_builder_base_excludes_the_walls_as_instant_upgrades() -> 
         ],
         "units2": [{"data": TROOP, "lvl": 1}],
     }
-    manual = ManualState.model_validate(
-        {
-            "resources": {
-                name: {"value": 500_000, "status": "confirmed", "as_of": now}
-                for name in sorted(BUILDER_RESOURCES)
-            },
-            "builder_base_builders": 2,
-        }
-    )
+    manual = ManualState.model_validate({"builder_base_builders": 2})
     profile = ScheduleProfile.model_validate(
         {
             "tz": "UTC",
