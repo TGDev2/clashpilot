@@ -421,9 +421,10 @@ def _with_storage(
     candidates: Mapping[str, _Candidate],
     now: int,
 ) -> dict[str, tuple[str, ...]]:
-    """SPEC 4.2: a candidate the storage capacity cannot hold requires the storage upgrades that make it possible, or is left out with `exceeds_storage` when none does; the
-    levels of a cycle through such a requirement are left out too. Returns the storage
-    requirements added to each candidate."""
+    """SPEC 4.2: a candidate the storage capacity cannot hold requires the storage upgrades
+    that make it possible, or is left out with `exceeds_storage` when none does; the levels of
+    a cycle through such a requirement are left out too. Returns the storage requirements
+    added to each candidate."""
     storages = {(data_id, i.index): i.level for data_id, found in owned.items() for i in found}
     upgrades = {name: c.task.duration_s for name, c in candidates.items() if c.reason is None}
     for data_id, found in owned.items():
