@@ -7,7 +7,7 @@ import re
 import pytest
 
 from clashpilot.planning.explain import counterfactual, explain_plan, reliability
-from clashpilot.planning.messages import TEMPLATES, entry
+from clashpilot.planning.messages import TEMPLATES
 from clashpilot.planning.model import (
     INVALID_SCORE,
     Assignment,
@@ -18,8 +18,6 @@ from clashpilot.planning.model import (
 )
 from clashpilot.planning.simulate import simulate
 from support.problems import HOUR, NOW, make_problem
-
-WEEK = 7 * 24 * HOUR
 
 
 def decision(chosen: Candidate, *others: Candidate) -> Decision:
@@ -81,50 +79,17 @@ def test_a_plan_without_trace_is_explained_with_no_trace() -> None:
     entry_of = explained["1002:0:2"]
     assert "no_trace" in {reason["code"] for reason in entry_of["why"]["reasons"]}
     assert entry_of["counterfactual"] is None
-    spends = [d for d in entry_of["drawbacks"] if d["code"] == "spends"]
-    assert spends == [
-        entry("spends", {"resource": "gold", "amount": 1000}, amount=1000, label="or")
-    ]
 
 
 @pytest.mark.parametrize(
-    ("fictional", "status", "age", "level", "codes"),
-    [
-        (False, "confirmed", HOUR, "high", set()),
-        (True, "confirmed", HOUR, "low", {"fictional_pack"}),
-        (False, "estimated", HOUR, "low", {"estimated_resource"}),
-        (False, "confirmed", WEEK + 1, "low", {"stale_resource"}),
-        (False, "confirmed", WEEK, "medium", {"aging_resource"}),
-        (
-            True,
-            "estimated",
-            WEEK + 1,
-            "low",
-            {"fictional_pack", "estimated_resource", "stale_resource"},
-        ),
-    ],
+    ("fictional", "level", "codes"),
+    [(False, "high", set()), (True, "low", {"fictional_pack"})],
 )
-def test_reliability_levels(
-    fictional: bool, status: str, age: int, level: str, codes: set[str]
-) -> None:
-    found = reliability({"gold"}, {"gold": (status, NOW - age)}, fictional=fictional, now=NOW)
+def test_reliability_levels(fictional: bool, level: str, codes: set[str]) -> None:
+    found = reliability(fictional=fictional)
 
     assert found["level"] == level
     assert {factor["code"] for factor in found["factors"]} == codes
-    for factor in found["factors"]:
-        if factor["code"] != "fictional_pack":
-            assert factor["value"] == "gold"
-
-
-def test_reliability_ignores_resources_that_are_not_consumed() -> None:
-    found = reliability(
-        {"gold"},
-        {"gold": ("confirmed", NOW), "elixir": ("estimated", NOW - 2 * WEEK)},
-        fictional=False,
-        now=NOW,
-    )
-
-    assert found == {"level": "high", "factors": []}
 
 
 def test_no_template_says_optimal() -> None:

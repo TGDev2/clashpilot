@@ -66,16 +66,9 @@ def client_for(
     def typed(value: int) -> dict[str, Any]:
         return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
 
-    rate = {"low": 500, "expected": 1000, "high": 1500}
     manual = {
-        "resources": {
-            "gold": typed(10_000),
-            "elixir": typed(50_000),
-            "dark_elixir": typed(5_000),
-            "gems": typed(gems),
-        },
+        "resources": {"gems": typed(gems)},
         "builders_total": 3,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
         "magic_items": magic_items or {},
     }
     assert client.put(f"/api/villages/{VILLAGE}/manual", json=manual).status_code == 200

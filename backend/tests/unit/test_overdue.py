@@ -1,10 +1,9 @@
-"""Unit tests of the overdue starts of a stored plan (E37) and their farm payments."""
+"""Unit tests of the overdue starts of a stored plan (E37)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from clashpilot.planning.farm import farm_targets
 from clashpilot.planning.journal import JournalEntry
 from clashpilot.planning.overdue import (
     OVERDUE_GRACE_S,
@@ -12,7 +11,7 @@ from clashpilot.planning.overdue import (
     overdue_rows,
     started_tasks,
 )
-from support.problems import HOUR, NOW, make_calendar
+from support.problems import HOUR, NOW
 
 PLAN_NOW = NOW
 
@@ -62,20 +61,3 @@ def test_an_overdue_start_expires_strictly_after_the_grace_from_its_end() -> Non
     assert has_expired(ROWS, PLAN_NOW, edge + 1, frozenset())
     # A launched task never makes the plan stale.
     assert not has_expired(ROWS, PLAN_NOW, edge + 1, frozenset({"b"}))
-
-
-def test_farm_targets_add_the_overdue_payments_at_their_planned_start() -> None:
-    now = PLAN_NOW + 2 * HOUR
-    costs = {"a": {"gold": 10}, "b": {"gold": 5, "elixir": 2}, "later": {"gold": 1}}
-    overdue = overdue_rows(ROWS, PLAN_NOW, now, frozenset())
-
-    targets = farm_targets(ROWS, costs, make_calendar(), now, overdue)
-
-    assert [(p["task_id"], p["at"]) for p in targets["payments"]] == [
-        ("a", PLAN_NOW),
-        ("b", PLAN_NOW + HOUR),
-        ("later", PLAN_NOW + 5 * HOUR),
-    ]
-    assert targets["totals"] == {"gold": 16, "elixir": 2}
-    without = farm_targets(ROWS, costs, make_calendar(), now)
-    assert ids(without["payments"]) == ["later"]

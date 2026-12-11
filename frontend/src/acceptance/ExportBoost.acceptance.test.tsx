@@ -72,7 +72,6 @@ const START = {
   end: NOW + 9 * HOUR,
   lane: "builder",
   lane_slot: 1,
-  cost: null,
   why: { reasons: [{ code: "best_ratio", message: "Meilleur rapport.", value: null }] },
   advantages: [],
   drawbacks: [],
@@ -103,7 +102,6 @@ function world(warnings: string[], criticalAlerts: unknown[] = []): Record<strin
       proof: HEURISTIC,
       actions: [START],
       critical_alerts: criticalAlerts,
-      farm_targets: null,
     },
     [LATEST]: {
       plan_id: 21,
@@ -129,7 +127,6 @@ function world(warnings: string[], criticalAlerts: unknown[] = []): Record<strin
       critical_path: false,
       town_hall_skip_lanes: [],
       composition_first: false,
-      farm_mode: "tracked",
     },
     [`${VILLAGE}/preferences`]: {},
   };
@@ -185,7 +182,7 @@ describe("Que faire maintenant ?: a boost was running at the export", () => {
 
   it("shows an alert when the latest plan warns export_boost_active", async () => {
     const text = boostText();
-    installFetch(world(["no_farm_rate", "export_boost_active"]));
+    installFetch(world(["solver_fallback", "export_boost_active"]));
     await openNow();
 
     await waitFor(() => expect(alertsSaying(text)).not.toHaveLength(0));
@@ -202,7 +199,7 @@ describe("Que faire maintenant ?: a boost was running at the export", () => {
 
   it.each([
     ["no warning", []],
-    ["other warnings only", ["no_farm_rate", "war_detection_unavailable"]],
+    ["other warnings only", ["solver_fallback", "war_detection_unavailable"]],
   ])("shows no such alert with %s", async (_name, warnings) => {
     const text = boostText();
     installFetch(world(warnings, [BUILDERS_STOPPED]));

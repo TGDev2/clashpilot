@@ -701,9 +701,8 @@ describe("missing_input errors", () => {
   }
 
   it("lists the fields and links to the manual input", async () => {
-    const alert = await computeWithMissing(["builders_total", "gold"]);
+    const alert = await computeWithMissing(["builders_total"]);
     expect(alert.textContent).toContain("builders_total");
-    expect(alert.textContent).toContain("gold");
     expect(alert.querySelector('a[href="/importer#saisie"]')).not.toBeNull();
     expect(alert.querySelector('a[href="/reglages"]')).toBeNull();
   });

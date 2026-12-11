@@ -508,8 +508,8 @@ describe("Stratégie", () => {
         body: {
           detail: {
             code: "missing_input",
-            message: "Des données manquent pour calculer le plan : resources.",
-            missing: ["resources"],
+            message: "Des données manquent pour calculer le plan : builders_total.",
+            missing: ["builders_total"],
           },
         },
       }),
@@ -1142,8 +1142,8 @@ describe("Objets magiques", () => {
         body: {
           detail: {
             code: "missing_input",
-            message: "Des données manquent pour comparer : resources.",
-            missing: ["resources"],
+            message: "Des données manquent pour comparer : builders_total.",
+            missing: ["builders_total"],
           },
         },
       }),

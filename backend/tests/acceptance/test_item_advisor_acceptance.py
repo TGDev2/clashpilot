@@ -41,7 +41,8 @@ Shapes that the task text leaves open are fixed here:
     - `consequences`: list of `{"code", "message", ...}`. A job whose end the option moves is listed
       with the code `job_shortened` and `task_id`, `end_before`, `end_after`; a resource a rune
       fills with the code `resource_filled` and `resource`, `before` (stock at `at`, before any
-      payment of that instant), `after`;
+      payment of that instant), `after` (no longer judged here: the plan reads no stock since the
+      farm mode went, so the resource parts of this frozen file were removed);
     - `reliability`: `{"level", "factors"}` as in the plan explanations (`high`, `medium`, `low`).
     A gem option adds `gems`: the gems of the first rate of `gem_finish` (by increasing `up_to_s`)
     whose `up_to_s` covers the seconds left, `end - at`. A `use` option of the same item can be
@@ -128,8 +129,6 @@ LANE_OF = {CANNON_TASK: "builder", TOWN_HALL_TASK: "builder", HERO_TASK: "lab"}
 # Potion rules of the main pack, unlike the file's, so that the values must come from the pack.
 BUILDER_POTION = {"duration_multiplier": 4, "duration_s": 600}
 RESEARCH_POTION = {"duration_multiplier": 3, "duration_s": 900}
-GOLD_CAP = 8000  # storage_override of the main village
-GOLD_AT_NOW = 2000  # 1000 typed one hour before now, plus 1000 an hour of income
 
 OPTION_FIELDS = ("kind", "task_id", "at", "score_delta", "finish_delta_s", "consequences")
 ANSWER_FIELDS = ("status", "reasons", "options", "proof", "reference_plan_id", "scope")
@@ -286,24 +285,11 @@ MAIN_ITEMS = {
 }
 
 
-def manual_doc(
-    *,
-    gold: int = 1000,
-    magic_items: Mapping[str, int] = MAIN_ITEMS,
-    storage_override: Mapping[str, int] | None = None,
-) -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
+def manual_doc(*, magic_items: Mapping[str, int] = MAIN_ITEMS) -> dict[str, Any]:
     return {
-        "resources": {
-            "gold": resource(gold),
-            "elixir": resource(50_000),
-            "dark_elixir": resource(5_000),
-            "gems": resource(500),
-        },
+        "resources": {"gems": resource(500)},
         "builders_total": BUILDERS,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
         "magic_items": dict(magic_items),
-        "storage_override": dict(storage_override or {}),
     }
 
 
@@ -362,7 +348,7 @@ def main(tmp_path_factory: pytest.TempPathFactory) -> Village:
         tmp_path_factory.mktemp("advisor-main"),
         pack=main_pack(),
         export=main_export(),
-        manual=manual_doc(storage_override={"gold": GOLD_CAP}),
+        manual=manual_doc(),
     )
 
 
@@ -575,7 +561,7 @@ def test_a_book_of_an_unlocking_task_beats_a_book_of_a_longer_task(tmp_path: Pat
         tmp_path,
         pack=pack,
         export=export,
-        manual=manual_doc(gold=20_000),
+        manual=manual_doc(),
         profile=profile_doc(sleep=False),
     )
     lab_task, cannon_task = f"{PACK_LAB}:0:2", f"{PACK_CANNON}:0:4"
@@ -668,20 +654,6 @@ def test_a_potion_speeds_up_the_running_jobs_of_its_lane_only(
         assert potion_end(rule, HTTP_NOW, TOWN_HALL_END) == TOWN_HALL_END - 1800
 
 
-def test_a_rune_fills_its_resource_up_to_the_cap(main: Village) -> None:
-    answer = compare_item(main, "rune_of_gold")
-    assert answer["status"] == "ok", answer
-    now_options = [option for option in uses(answer) if option["at"] == HTTP_NOW]
-    assert now_options, answer["options"]
-    for option in now_options:
-        filled = [c for c in option["consequences"] if c["code"] == "resource_filled"]
-        assert len(filled) == 1, option["consequences"]
-        assert filled[0]["resource"] == "gold", filled
-        assert filled[0]["before"] == GOLD_AT_NOW, filled
-        assert filled[0]["after"] == GOLD_CAP, filled
-        assert shortened(option) == {}, option["consequences"]
-
-
 # --------------------------------------------------------------------------- unsupported items
 
 
@@ -710,7 +682,7 @@ def test_without_their_rules_potions_gems_and_helpers_are_unsupported(tmp_path: 
         tmp_path,
         pack=pack,
         export=main_export(),
-        manual=manual_doc(storage_override={"gold": GOLD_CAP}),
+        manual=manual_doc(),
     )
 
     with counting_engines() as calls:

@@ -2,20 +2,9 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-from fastapi.testclient import TestClient
-
-from clashpilot.api.app import create_app
-from clashpilot.planning.critical import ChainStopped, critical_path, stopped_work
+from clashpilot.planning.critical import ChainStopped, LaneStopped, critical_path, stopped_work
 from clashpilot.planning.model import Assignment, FrozenJob
-from clashpilot.settings import Settings
 from support.problems import HOUR, NOW, make_problem, make_task
-
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-FIXTURE_NOW = 1_795_766_400  # 2026-11-27T08:00:00Z, one hour after the export
-VILLAGE = "FICTIFCRIT"
 
 FIRST = make_task("2001:0:2", duration_s=10 * HOUR, tags=("hero",))
 SECOND = make_task("2001:0:3", duration_s=20 * HOUR, requires=(FIRST.id,), tags=("hero",))
@@ -57,41 +46,36 @@ def test_an_assignment_a_newer_export_shows_done_neither_runs_nor_blocks() -> No
     )
 
 
-def test_inputs_that_no_longer_compile_leave_the_recommendations_without_criticality(
-    tmp_path: Path,
-) -> None:
-    settings = Settings(data_dir=tmp_path, frontend_dist=tmp_path / "no-dist")
-    client = TestClient(create_app(settings, clock=lambda: FIXTURE_NOW))
-    pack = json.loads((FIXTURES / "packs" / "fictional_pack_critical.json").read_bytes())
-    assert client.post("/api/gamedata/packs", json=pack).status_code in (200, 201)
-    assert client.put(f"/api/gamedata/packs/{pack['pack_id']}/active").status_code == 200
-    export = (FIXTURES / "exports" / "fictional_export_critical.json").read_bytes()
-    headers = {"content-type": "application/json"}
-    imported = client.post("/api/villages/import", content=export, headers=headers)
-    assert imported.status_code in (200, 201), imported.text
-    base = f"/api/villages/{VILLAGE}"
-    resources = {
-        name: {"value": 1_000_000, "status": "confirmed", "as_of": FIXTURE_NOW}
-        for name in ("gold", "elixir", "dark_elixir")
-    }
-    schedule = {
-        "tz": "UTC",
-        "weekly": [],
-        "exceptions": [],
-        "policy": {"mode": "progress", "tolerance_minutes": 0, "max_logins_per_day": None},
-    }
-    assert client.put(f"{base}/manual", json={"resources": resources}).status_code == 200
-    assert client.put(f"{base}/schedule", json=schedule).status_code == 200
-    assert client.post(f"{base}/plans", json={"engine": "rollout"}).status_code == 201
-    # The stocks are typed no more: the plan stays, its problem cannot be compiled again.
-    assert client.put(f"{base}/manual", json={}).status_code == 200
+# The plan no longer reads stocks: a ready task left out of the plan is no longer reached through
+# HTTP (an unpaid upgrade did that). `planned_start` and `delay_s` are then null.
 
-    response = client.get(f"{base}/recommendations/now")
 
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["critical_alerts"] == []
-    starts = [action for action in body["actions"] if action["action"] == "start"]
-    assert starts
-    for action in starts:
-        assert (action["float_s"], action["critical"], action["date_gain_s"]) == (None, False, 0)
+def test_a_stopped_chain_whose_next_task_is_not_planned_has_no_start_nor_delay() -> None:
+    problem = make_problem(tasks=(FIRST, SECOND, TOWN_HALL))
+
+    assert stopped_work(problem, critical_path(problem), (), NOW) == (
+        ChainStopped(FIRST, None, None),
+    )
+
+
+def test_a_critical_lane_without_any_planned_task_is_stopped_once_one_is_ready() -> None:
+    # Both researches wait for a running upgrade; the laboratory work (50 hours) ends after every
+    # chain (hero 30 hours, longest research 42 hours): the lab is critical.
+    done = NOW + 2 * HOUR
+    running = FrozenJob("3001:0:2", "builder", 0, NOW - HOUR, done)
+    research = tuple(
+        make_task(
+            f"{data_id}:0:2", lane="lab", duration_s=hours * HOUR, requires=(running.task_id,)
+        )
+        for data_id, hours in ((4001, 40), (4002, 10))
+    )
+    problem = make_problem(tasks=(FIRST, SECOND, TOWN_HALL, *research), frozen=(running,))
+    path = critical_path(problem)
+    assert path.critical_lanes == ("lab",)
+
+    def lanes(now: int) -> list[LaneStopped]:
+        found = stopped_work(problem, path, (), now)
+        return [entry for entry in found if isinstance(entry, LaneStopped)]
+
+    assert lanes(done - 1) == []  # the research waits for its requirement
+    assert lanes(done) == [LaneStopped("lab", None, None)]

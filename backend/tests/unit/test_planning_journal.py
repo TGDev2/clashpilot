@@ -29,12 +29,11 @@ EXPORTED_AT = NOW - HOUR
 ITEMS_PACK = (
     Path(__file__).resolve().parents[1] / "fixtures" / "packs" / "fictional_pack_items.json"
 )
-TOWN_HALL, HUT, LAB, CANNON, STORAGE, MORTAR, SPELL = (
+TOWN_HALL, HUT, LAB, CANNON, MORTAR, SPELL = (
     9000001,
     9000002,
     9000003,
     9000004,
-    9000005,
     9000008,
     9000009,
 )
@@ -45,7 +44,7 @@ def pack() -> GamePack:
     return load_pack(json.loads(ITEMS_PACK.read_text(encoding="utf-8")))
 
 
-def export(*, storage: int | None = None) -> VillageSnapshot:
+def export() -> VillageSnapshot:
     buildings: list[dict[str, Any]] = [
         {"data": TOWN_HALL, "lvl": 2},
         {"data": HUT, "lvl": 1},
@@ -55,8 +54,6 @@ def export(*, storage: int | None = None) -> VillageSnapshot:
         {"data": MORTAR, "lvl": 1, "timer": 36000 + HOUR},
         {"data": MORTAR, "lvl": 1, "timer": 72000 + HOUR},
     ]
-    if storage is not None:
-        buildings.append({"data": STORAGE, "lvl": storage})
     document = {
         "tag": "#UNIT11",
         "timestamp": EXPORTED_AT,
@@ -66,23 +63,8 @@ def export(*, storage: int | None = None) -> VillageSnapshot:
     return parse_export(document, EXPORTED_AT)
 
 
-def manual(gold: int = 100_000, as_of: int = EXPORTED_AT) -> ManualState:
-    rate = {"low": 0, "expected": 1000, "high": 1000}
-    names = ("gold", "elixir", "dark_elixir")
-    return ManualState.model_validate(
-        {
-            "resources": {
-                name: {
-                    "value": gold if name == "gold" else 50_000,
-                    "status": "confirmed",
-                    "as_of": as_of,
-                }
-                for name in names
-            },
-            "builders_total": 3,
-            "farm_rate": dict.fromkeys(names, rate),
-        }
-    )
+def manual() -> ManualState:
+    return ManualState.model_validate({"builders_total": 3})
 
 
 def profile() -> ScheduleProfile:
@@ -235,34 +217,3 @@ def test_a_journal_job_keeps_its_id_dates_and_slot() -> None:
     assert {jobs[SHORT].lane_slot, jobs[LONG].lane_slot} == {0, 1}
     assert f"{CANNON}:0:3" not in {task.id for task in problem.tasks}
     assert f"{CANNON}:0:3" in next(t for t in problem.tasks if t.id == f"{CANNON}:0:4").requires
-
-
-def test_the_stock_pays_the_journal_starts_after_the_latest_observation() -> None:
-    # 1000 gold at EXPORTED_AT, 1000 per hour; 1500 paid one hour later; 300 paid before.
-    journal = JournalState(
-        payments=(Payment(EXPORTED_AT - 10, {"gold": 300}), Payment(NOW, {"gold": 1500}))
-    )
-
-    problem = compile_problem(
-        export(), manual(gold=1000), pack(), profile(), NOW + HOUR, 7, journal=journal
-    )
-
-    assert problem.resources.initial["gold"] == 1000 + 1000 - 1500 + 1000
-
-
-def test_the_cap_holds_between_payments_and_a_newer_observation_wins() -> None:
-    # A storage of 3000: 2500 grows to 3000 within the hour, 1000 is paid, then it refills.
-    capped = JournalState(payments=(Payment(NOW, {"gold": 1000}),))
-    problem = compile_problem(
-        export(storage=1), manual(gold=2500), pack(), profile(), NOW + HOUR, 7, journal=capped
-    )
-    assert problem.resources.cap["gold"] == 3000
-    assert problem.resources.initial["gold"] == 3000
-
-    observed = JournalState(
-        stock=(StockFact("gold", NOW, 100),), payments=(Payment(NOW, {"gold": 1000}),)
-    )
-    problem = compile_problem(
-        export(storage=1), manual(gold=2500), pack(), profile(), NOW + HOUR, 7, journal=observed
-    )
-    assert problem.resources.initial["gold"] == 1100

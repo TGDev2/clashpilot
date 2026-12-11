@@ -21,13 +21,16 @@ Shapes that the task text leaves open are fixed here:
 - `effective_duration(problem, task, start)` returns an int and `effective_cost(problem, task,
   start)` a mapping resource -> int.
 - `MissingInputError` is importable from `clashpilot.planning.compile`; its attribute `missing` is a
-  collection of field names (`schedule_profile`, `builders_total` or a resource name).
+  collection of field names (`schedule_profile` or `builders_total`).
 - `compile_problem` gets its first six arguments positionally, in SPEC order, and `target_th` and
   `max_tasks` by keyword. The lane of the builders is `Problem.lanes["builder"]`.
 - `PLANNERS` values are called as `solve(problem, objective, config, reference=None)`, and
   `Objective()` builds with its defaults.
 - `backend/tests/support/problems.py` is loaded here from its path, whatever makes it importable
   for the other test files.
+- `compile_problem` reads no resource input (stock, income, storage override): the resource parts
+  of this frozen file were removed with the farm mode; a storage cap comes from the pack storage of
+  the exported levels.
 
 The feature imports are local to the helpers below, so that each guarantee fails on its own for as
 long as the modules do not exist.
@@ -729,19 +732,11 @@ def village(*entries: tuple[int, int, int], running: Iterable[tuple[int, int, in
     )
 
 
-def stock(value: int, as_of: int = NOW) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": as_of}
-
-
 def manual(**changes: Any) -> Any:
-    """Typed-in state: gold, elixir and dark elixir known, two builders, roomy storages."""
+    """Typed-in state: two builders."""
     from clashpilot.ingest.state import ManualState
 
-    document: dict[str, Any] = {
-        "resources": {name: stock(0) for name in ("gold", "elixir", "dark_elixir")},
-        "builders_total": 2,
-        "storage_override": {name: 10**7 for name in ("gold", "elixir", "dark_elixir")},
-    }
+    document: dict[str, Any] = {"builders_total": 2}
     document.update(changes)
     return ManualState.model_validate(document)
 
@@ -946,6 +941,7 @@ def test_unplannable_levels_are_excluded_with_their_reason() -> None:
         items=[
             item(GAP),
             item(BIG),
+            item(STORE, category="resource_storage", tags=("storage",)),
             item(
                 WALL,
                 kind="wall",
@@ -968,11 +964,16 @@ def test_unplannable_levels_are_excluded_with_their_reason() -> None:
             row(GAP, 4),
             row(BIG, 1),
             row(BIG, 2, cost={"gold": 10**9}),
+            row(STORE, 1),
             *(row(WALL, lvl, duration=0) for lvl in (1, 2, 3)),
             *(row(GEAR, lvl, duration=0, cost={"shiny_ore": 50 * lvl}) for lvl in (1, 2)),
         ],
+        storage=[(STORE, 1, "gold", 10**7)],
     )
-    prob = compiled(village((TH, 1, 1), (GAP, 1, 1), (BIG, 1, 1), (WALL, 1, 4), (GEAR, 1, 1)), game)
+    prob = compiled(
+        village((TH, 1, 1), (GAP, 1, 1), (BIG, 1, 1), (STORE, 1, 1), (WALL, 1, 4), (GEAR, 1, 1)),
+        game,
+    )
     reasons = exclusions(prob)
 
     assert f"{GAP}:0:2" in ids(prob)
@@ -1047,12 +1048,6 @@ def simple_pack(*extra_items: dict[str, Any], extra_levels: Iterable[dict[str, A
     )
 
 
-def test_a_consumed_resource_without_value_is_a_missing_input() -> None:
-    typed = manual(resources={"elixir": stock(0), "dark_elixir": stock(0)})
-    snapshot = village((TH, 1, 1), (CANNON, 1, 1))
-    assert "gold" in missing_fields(lambda: compiled(snapshot, simple_pack(), typed=typed))
-
-
 def test_builders_without_input_nor_hut_are_a_missing_input() -> None:
     snapshot = village((TH, 1, 1), (CANNON, 1, 1))
     typed = manual(builders_total=None)
@@ -1088,38 +1083,6 @@ def test_the_builder_lane_comes_from_the_input_else_from_the_huts(
     snapshot = village((TH, 1, 1), (CANNON, 1, 1), (HUT, 1, 3))
     prob = compiled(snapshot, simple_pack(hut), typed=manual(builders_total=typed))
     assert prob.lanes["builder"] == expected
-
-
-def stock_problem(gold: int, as_of: int, rate: int) -> Any:
-    game = game_pack(
-        items=[item(CANNON), item(STORE, category="resource_storage", tags=("storage",))],
-        levels=[
-            *th_rows(1),
-            row(STORE, 1),
-            *(row(CANNON, lvl, cost={"gold": 100 * lvl, "elixir": 50 * lvl}) for lvl in (1, 2)),
-        ],
-        storage=[(STORE, 1, "gold", 20000)],
-    )
-    typed = manual(
-        resources={"gold": stock(gold, as_of), "elixir": stock(500, NOW - 7200)},
-        farm_rate={"gold": {"low": 0, "expected": rate, "high": 2 * rate}},
-        storage_override={"elixir": 10**6},
-    )
-    return compiled(village((TH, 1, 1), (STORE, 1, 1), (CANNON, 1, 1)), game, typed=typed)
-
-
-def test_the_initial_stock_adds_the_expected_income_since_its_reading() -> None:
-    resources = stock_problem(1000, NOW - 7200, 3600).resources
-    assert resources.initial["gold"] == 8200
-    assert resources.income_per_hour["gold"] == 3600
-    assert resources.cap["gold"] == 20000
-    assert resources.initial["elixir"] == 500
-    assert resources.income_per_hour.get("elixir", 0) == 0
-
-
-def test_the_initial_stock_is_capped_and_rounded_down() -> None:
-    assert stock_problem(19000, NOW - 7200, 3600).resources.initial["gold"] == 20000
-    assert stock_problem(1000, NOW - 1, 1800).resources.initial["gold"] == 1000
 
 
 @pytest.mark.parametrize("finish_offset", [0, -100])

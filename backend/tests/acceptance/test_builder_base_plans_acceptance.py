@@ -29,11 +29,11 @@ Fictional data only (ADR-2): the pack `fixtures/packs/fictional_pack_builder_bas
 export `fixtures/exports/fictional_export_builder_base.json` of E30 (exported at `NOW - 1 h`), to
 which this file adds, in memory, a second star laboratory troop (`LANCER`, level 2 lasts 10 days)
 so that the star laboratory holds two researches. The builder base: three builders busy until
-`NOW + 23 h`, `+ 47 h` and `+ 71 h`, the star laboratory busy until `NOW + 2 h`. Resources: 50 000
-gold and elixir at home, 100 000 builder gold and builder elixir (the storage cap). Always
-available, no sleep. Today's builder plan without option starts the lancer's 10-day research first
-(`NOW + 2 h`); `composition_first` with the composition `[GRUNT]` starts the grunt's first. Under
-`finish_th` the builder hall waits for the lancer's research, unless the lab is skipped.
+`NOW + 23 h`, `+ 47 h` and `+ 71 h`, the star laboratory busy until `NOW + 2 h`. No resource is
+typed in: the plan reads none (the resource parts of this frozen file were removed with the farm
+mode). Always available, no sleep. `composition_first` with the composition `[GRUNT]` starts the
+grunt's research first. Under `finish_th` the builder hall waits for the lancer's research,
+unless the lab is skipped.
 """
 
 from __future__ import annotations
@@ -133,7 +133,8 @@ BUILDER_CURRENT = {task(BUBBLE, 3), task(ROTOR, 3), task(GRUNT, 3), task(LANCER,
 BUILDER_CURRENT_OUTSIDE_LAB = {task(BUBBLE, 3), task(ROTOR, 3)}
 
 # (task id, lane, slot, start - NOW, end - NOW, status) of the home plan `POST plans` gave before
-# E32 for `ENGINE` without `base`, with its other figures.
+# E32 for `ENGINE` without `base`, with its other figures. Its input hash and its `no_farm_rate`
+# warning, which came from the resource inputs, are no longer pinned.
 TODAY_HOME_ROWS = [
     ("9300001:0:2", "builder", 1, 0, 172800, "planned"),
     ("9300003:0:2", "builder", 0, 172800, 259200, "planned"),
@@ -142,9 +143,8 @@ TODAY_HOME_ROWS = [
     ("9300005:0:2", "lab", 0, 0, 43200, "planned"),
     ("9300005:0:3", "lab", 0, 259200, 345600, "planned"),
 ]
-TODAY_HOME_INPUT_HASH = "96cfe6618f65b996a57ef0ccd9433c55c6625a540595d8bd95758ace7b58e756"
 TODAY_HOME_SCORE = 0.869786918328585
-TODAY_HOME_WARNINGS = ["no_farm_rate"]
+TODAY_HOME_WARNINGS: list[str] = []
 
 
 def _estimate(value: int) -> dict[str, Any]:
@@ -248,17 +248,6 @@ def export_doc(shift_s: int = 0) -> dict[str, Any]:
     return doc
 
 
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
-def manual_doc(*, builder: bool = True) -> dict[str, Any]:
-    resources = {"gold": stock(50_000), "elixir": stock(50_000)}
-    if builder:
-        resources |= {"builder_gold": stock(100_000), "builder_elixir": stock(100_000)}
-    return {"resources": resources}
-
-
 PROFILE = {
     "tz": "UTC",
     "weekly": [],
@@ -323,7 +312,6 @@ def v(tmp_path: Path) -> Iterator[Village]:
         ok(client.put(f"/api/gamedata/packs/{pack['pack_id']}/active"))
         import_export(village, export_doc())
         ok(client.put(url("/schedule"), json=PROFILE))
-        ok(client.put(url("/manual"), json=manual_doc()))
         yield village
 
 
@@ -522,20 +510,6 @@ def test_the_builder_plan_is_compiled_for_the_builder_village(v: Village) -> Non
     )
 
 
-def test_the_builder_plan_needs_the_builder_resources_only(v: Village) -> None:
-    ok(v.client.put(url("/manual"), json=manual_doc(builder=False)))
-
-    response = v.client.post(url("/plans"), json=BUILDER)
-    assert error_code(response, 409) == "missing_input"
-    missing = response.json()["detail"]["missing"]
-    assert "builder_gold" in missing
-    assert "gold" not in missing
-    assert plan_count(v) == 0
-
-    home = post_plan(v, ENGINE)
-    assert plan_data_ids(home) <= HOME_IDS
-
-
 def test_the_migration_gives_base_home_to_the_plans_stored_before(tmp_path: Path) -> None:
     from clashpilot.storage.db import connect, migrate
 
@@ -638,7 +612,6 @@ def test_without_base_a_home_plan_is_today_s(v: Village) -> None:
     home = post_plan(v, ENGINE)
 
     assert rows(home) == TODAY_HOME_ROWS
-    assert home["input_hash"] == TODAY_HOME_INPUT_HASH
     assert home["score"] == pytest.approx(TODAY_HOME_SCORE, rel=1e-12)
     assert home["proof"]["kind"] == "heuristic"
     assert home["proof"]["objective"] == pytest.approx(TODAY_HOME_SCORE, rel=1e-12)
@@ -835,8 +808,7 @@ def test_composition_first_puts_the_composition_first_on_the_star_laboratory(
         assert simulate(call.problem, call.plan).valid
 
     assert first["composition_first"] is True
-    # Today the lancer's research goes first; with the option, the grunt's (the composition).
-    assert lab_order(plain)[0] == LANCER_TASK
+    # With the option, the grunt's research (the composition) goes first.
     assert lab_order(first)[0] == GRUNT_TASK
     for plan in (plain, first):
         assert plan_data_ids(plan) <= BUILDER_IDS

@@ -63,17 +63,7 @@ def export_document() -> dict[str, Any]:
 
 
 def manual_document(builders: int = 3) -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
-    stock = {"status": "confirmed", "as_of": NOW - HOUR}
-    return {
-        "resources": {
-            "gold": {"value": 100_000, **stock},
-            "elixir": {"value": 50_000, **stock},
-            "dark_elixir": {"value": 5_000, **stock},
-        },
-        "builders_total": builders,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
-    }
+    return {"builders_total": builders}
 
 
 def profile_document() -> dict[str, Any]:

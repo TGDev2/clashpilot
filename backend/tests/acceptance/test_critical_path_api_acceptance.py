@@ -131,13 +131,8 @@ def export_doc(
     return doc
 
 
-def stock(value: int, as_of: int = NOW) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": as_of}
-
-
 def manual_doc(**extra: Any) -> dict[str, Any]:
-    resources = {name: stock(1_000_000) for name in ("gold", "elixir", "dark_elixir")}
-    return {"resources": resources, **extra}
+    return {**extra}
 
 
 def local(epoch: int) -> str:
@@ -702,15 +697,7 @@ def test_missing_inputs_are_409_missing_input_with_their_names(tmp_path: Path) -
 
     found = same_error_as_post_plans(v)
     assert (found["status"], found["code"]) == (409, "missing_input")
-    assert {"gold", "elixir", "dark_elixir", "schedule_profile"} <= set(found["missing"])
-
-    partial = manual_doc()
-    del partial["resources"]["dark_elixir"]
-    put_manual(v, partial)
-    put_schedule(v, profile_doc())
-    found = same_error_as_post_plans(v)
-    assert (found["status"], found["code"]) == (409, "missing_input")
-    assert found["missing"] == ["dark_elixir"]
+    assert {"schedule_profile"} <= set(found["missing"])
 
 
 # --------------------------------------------------------------------------- API document

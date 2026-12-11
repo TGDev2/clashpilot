@@ -19,8 +19,9 @@ Shapes that the task text leaves open are fixed here:
   export and the journal), then applies its overlays in order. An overlay is an object with a
   `type`:
   - `{"type": "start_now", "task_id"}`: the task starts at the earliest instant the simulator
-    accepts (lanes, frozen jobs, funds, prerequisites, availability); if resources or prerequisites
-    forbid it within the horizon, the scenario is `infeasible`.
+    accepts (lanes, frozen jobs, prerequisites, availability); if prerequisites forbid it within
+    the horizon, the scenario is `infeasible`. The plan reads no resource (no stock nor income):
+    the resource parts of this frozen file were removed with the farm mode.
   - `{"type": "reserve_builder", "count", "until"}`: `count` builders fewer from `now` until the UTC
     epoch `until`; the running jobs of the export count in the reduced capacity (an overlay never
     moves a FrozenJob). A reservation is never listed in `assignments`.
@@ -258,27 +259,8 @@ def running_job(data_id: int, level: int, finish_at: int) -> dict[str, Any]:
     return {"data": data_id, "lvl": level, "timer": finish_at - EXPORTED_AT}
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-
-def manual_doc(
-    gold: int = 100_000, *, gold_income: bool = True, builders: int = BUILDERS
-) -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
-    farm_rate = {"elixir": rate, "dark_elixir": rate}
-    if gold_income:
-        farm_rate["gold"] = rate
-    return {
-        "resources": {
-            "gold": resource(gold),
-            "elixir": resource(50_000),
-            "dark_elixir": resource(5_000),
-        },
-        "builders_total": builders,
-        "farm_rate": farm_rate,
-        "magic_items": {},
-    }
+def manual_doc(*, builders: int = BUILDERS) -> dict[str, Any]:
+    return {"builders_total": builders, "magic_items": {}}
 
 
 def profile_doc() -> dict[str, Any]:
@@ -703,22 +685,6 @@ def test_start_now_starts_the_town_hall_at_the_first_instant_the_simulator_allow
     assert town_hall["start"] == first_free, town_hall
     assert town_hall["end"] == first_free + HOUR, town_hall
     assert town_hall["lane"] == "builder"
-
-
-def test_start_now_is_infeasible_with_a_reason_when_the_resources_forbid_it(
-    tmp_path: Path,
-) -> None:
-    # 1000 gold, no gold income: the town hall (5000 gold) can never start.
-    v = village(tmp_path, manual=manual_doc(1000, gold_income=False))
-    scenario = create(
-        v, "Hôtel de Ville sans or", [{"type": "start_now", "task_id": TOWN_HALL_TASK}]
-    )
-    assert scenario["status"] == "infeasible", scenario
-    assert scenario["reasons"], scenario
-    assert TOWN_HALL_TASK not in {a["task_id"] for a in planned(scenario)}
-
-    listed_status = {row["scenario_id"]: row["status"] for row in listed(v)}
-    assert listed_status[scenario["scenario_id"]] == "infeasible"
 
 
 # --------------------------------------------------------------------------- reserve_builder

@@ -29,7 +29,7 @@ Shapes that the task text leaves open are fixed here:
   `idle_builder_s`, `unfinished_count`, `unfinished_by_lane`, `unfinished_work_s_by_lane`,
   `unfinished_composition {count, work_s}`, `heroes`, `engine` (the name of the engine asked)
   and `proof` (the proof of the plan that engine returned for the option, as `ProofOut`);
-- an option that cannot happen (funds, a prerequisite, no slot) is `infeasible` with the
+- an option that cannot happen (a prerequisite, no slot) is `infeasible` with the
   reasons of the scenarios (`missing_prerequisite`, ...), never a 500;
 - T* is counted in jobs: the first instant t >= now such that at every instant of
   `[t, th_start)` fewer builder jobs run than the lane holds (the `after` plan's assignments
@@ -41,8 +41,8 @@ Shapes that the task text leaves open are fixed here:
   `t + effective_duration` not asleep;
 - "the option's plan" is the plan the engine returned for it and "its problem" the problem the
   engine was given (spied on `PLANNERS`): for `after` the town hall is a task of it, for
-  `no_wait` and `discount_edge` a frozen job of it at `[th_start, th_finish)` whose cost came off
-  the initial stock (as `start_now` does); `simulate` accepts every option's plan on its problem;
+  `no_wait` and `discount_edge` a frozen job of it at `[th_start, th_finish)` (as `start_now`
+  does); `simulate` accepts every option's plan on its problem;
 - the current level is `current_level_ids(tasks)` of the `after` problem with no lane skipped
   (the lab still counts when the town hall does not wait for it). A current-level task is
   finished at `th_finish` when the option's plan or a frozen job of its problem ends it at or
@@ -66,11 +66,11 @@ Every test goes through HTTP with engine `rollout` and profile `repro` (the defa
 stands a delegate to `rollout` in for `auto`), on the fictional pack
 `backend/tests/fixtures/packs/fictional_pack_critical.json` and the export
 `backend/tests/fixtures/exports/fictional_export_critical.json` (exported one hour before `NOW` =
-2026-11-27T08:00:00Z), changed through the API only: two builders, plentiful resources, always
-available, no sleep; the scout's lab levels 2 and 3 last 20 and 25 days (pack corrections), so
-the lab holds 46 days of work. The hero chain (levels 2 to 5, 30 days on one builder) outlasts
-the rest of the builder work (two 1-day upgrades), so under `town_hall_last` the second builder
-stands idle for 28 days before the town hall starts: the case the comparator is made for.
+2026-11-27T08:00:00Z), changed through the API only: two builders, always available, no sleep;
+the scout's lab levels 2 and 3 last 20 and 25 days (pack corrections), so the lab holds 46 days
+of work. The hero chain (levels 2 to 5, 30 days on one builder) outlasts the rest of the builder
+work (two 1-day upgrades), so under `town_hall_last` the second builder stands idle for 28 days
+before the town hall starts: the case the comparator is made for.
 """
 
 from __future__ import annotations
@@ -134,7 +134,6 @@ def task(data_id: int, level: int) -> str:
 
 TH_TASK = task(TOWN_HALL, 2)
 TH_DURATION = 2 * DAY
-TH_GOLD = 9000
 HERO_TASKS = {task(HERO, level) for level in (2, 3, 4, 5)}
 LAB_TASKS = {task(SCOUT, 2), task(SCOUT, 3), task(SAPPER, 2)}
 CURRENT_BUILDER = {*HERO_TASKS, task(BALLISTA, 2), task(CATAPULT, 2)}
@@ -194,19 +193,8 @@ def export_doc(builders: int, running_until: int | None) -> dict[str, Any]:
     return doc
 
 
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
 def manual_doc(events: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
-    return {
-        "resources": {
-            "gold": stock(1_000_000),
-            "elixir": stock(1_000_000),
-            "dark_elixir": stock(1_000_000),
-        },
-        "events": [dict(event) for event in events],
-    }
+    return {"events": [dict(event) for event in events]}
 
 
 def event(
@@ -820,12 +808,10 @@ def test_no_wait_fixes_the_town_hall_at_t_star_without_town_hall_last(tmp_path: 
     call = fixed_call(spy, no_wait)
     job = town_hall_job(call.problem)
     assert job is not None and job.lane == BUILDER and not job.extra
-    # The start_at overlay: the town hall is no task any more, its cost came off the stock, and
-    # nothing else of the problem changed (no town_hall_last anywhere).
+    # The start_at overlay: the town hall is no task any more, and nothing else of the problem
+    # changed (no town_hall_last anywhere).
     assert town_hall_task(call.problem) is None
     assert [t for t in after.problem.tasks if t.id != TH_TASK] == list(call.problem.tasks)
-    gold = after.problem.resources.initial["gold"] - TH_GOLD
-    assert call.problem.resources.initial["gold"] == gold
     assert town_hall_of(call.plan) is None
     check_option(no_wait, call, after, COMPOSITION)
 

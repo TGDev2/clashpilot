@@ -24,10 +24,8 @@ Shapes that the task text leaves open are fixed here:
   `start` with its `task_id`. The action of a task is explained from the trace decision whose
   `chosen` names that task. The response says `fictional` either at the top level or under `pack`,
   and carries `proof.kind` like the plan.
-- `reliability.factors` entries are a code or an object carrying `code`; the causes are
-  `fictional_pack`, `estimated_resource` and `stale_resource`, a resource factor naming the
-  resource. A resource is fresh when `now - as_of < 7 days` and stale when `now - as_of > 7 days`:
-  exactly 7 days is neither, which gives `medium` on a non-fictional pack.
+- `reliability.factors` entries are a code or an object carrying `code`; the cause is
+  `fictional_pack`.
 - Errors keep the SPEC contract `{"detail": {"code", "message"}}`; `missing_input` adds `missing`.
 - The plans live in the table `plans` of `data_dir/clashpilot.db` (migration `0006_plans.sql`).
 
@@ -257,35 +255,10 @@ def export_doc(*, huts: int = 2) -> dict[str, Any]:
     }
 
 
-def resource(value: int, status: str = "confirmed", as_of: int = NOW - HOUR) -> dict[str, Any]:
-    return {"value": value, "status": status, "as_of": as_of}
-
-
-def manual_doc(
-    *,
-    status: str = "confirmed",
-    as_of: int = NOW - HOUR,
-    gold: bool = True,
-    builders: bool = True,
-    farm_rate: bool = True,
-    gold_value: int = 100_000,
-) -> dict[str, Any]:
-    """Gold and elixir are what the compiled tasks consume; `status` and `as_of` apply to both."""
-    resources = {
-        "elixir": resource(50_000, status, as_of),
-        "dark_elixir": resource(5_000, "confirmed", NOW - HOUR),
-    }
-    if gold:
-        resources["gold"] = resource(gold_value, status, as_of)
-    doc: dict[str, Any] = {"resources": resources}
+def manual_doc(*, builders: bool = True) -> dict[str, Any]:
+    doc: dict[str, Any] = {}
     if builders:
         doc["builders_total"] = 3
-    if farm_rate:
-        doc["farm_rate"] = {
-            "gold": {"low": 500, "expected": 1000, "high": 1500},
-            "elixir": {"low": 500, "expected": 1000, "high": 1500},
-            "dark_elixir": {"low": 10, "expected": 20, "high": 30},
-        }
     return doc
 
 
@@ -463,7 +436,6 @@ def test_full_journey_creates_a_plan_with_every_field(client: TestClient) -> Non
     assert plan["profile"] == "repro"
     assert plan["reproducible"] is True
     assert isinstance(plan["warnings"], list)
-    assert "no_farm_rate" not in plan["warnings"]
 
     assert plan["assignments"]
     for entry in plan["assignments"]:
@@ -591,21 +563,6 @@ def test_a_duration_patch_on_the_active_pack_changes_the_planned_duration(
     assert after["input_hash"] != before["input_hash"]
 
 
-# --------------------------------------------------------------------------- warnings
-
-
-def test_a_consumed_resource_without_farm_rate_gives_the_no_farm_rate_warning(
-    tmp_path: Path,
-) -> None:
-    client = make_client(tmp_path)
-    prepare(client, manual=manual_doc(farm_rate=False))
-
-    plan = created_plan(client)
-
-    assert planned(plan)
-    assert "no_farm_rate" in plan["warnings"]
-
-
 # --------------------------------------------------------------------------- reproducibility
 
 
@@ -624,10 +581,8 @@ def test_a_different_input_changes_the_input_hash(client: TestClient) -> None:
 
     other_horizon = created_plan(client, {**REPRO, "horizon_days": 20})["input_hash"]
     other_engine = created_plan(client, {**REPRO, "engine": "baseline"})["input_hash"]
-    put_manual(client, manual_doc(gold_value=90_000))
-    other_manual = created_plan(client)["input_hash"]
 
-    assert len({reference, other_horizon, other_engine, other_manual}) == 4
+    assert len({reference, other_horizon, other_engine}) == 3
 
 
 # --------------------------------------------------------------------------- validity (ADR-4)
@@ -681,18 +636,6 @@ def test_an_invalid_plan_is_a_500_and_is_never_stored(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- missing inputs
-
-
-def test_a_consumed_resource_without_value_is_a_409_missing_input(tmp_path: Path) -> None:
-    client = make_client(tmp_path)
-    prepare(client, manual=manual_doc(gold=False))
-
-    response = post_plan(client)
-
-    assert response.status_code == 409
-    detail = error_of(response)
-    assert detail["code"] == "missing_input"
-    assert "gold" in detail["missing"]
 
 
 def test_no_builders_total_and_no_hut_is_a_409_missing_input(tmp_path: Path) -> None:
@@ -934,25 +877,13 @@ def reliabilities(client: TestClient) -> list[dict[str, Any]]:
     return found
 
 
-def mentions(reliability: dict[str, Any], code: str, *names: str) -> bool:
-    for factor in reliability["factors"]:
-        text = json.dumps(factor)
-        if (factor if isinstance(factor, str) else factor["code"]) == code and (
-            not names or any(name in text for name in names)
-        ):
-            return True
-    return False
-
-
 def test_reliability_is_low_on_a_fictional_pack(client: TestClient) -> None:
     for reliability in reliabilities(client):
         assert reliability["level"] == "low", reliability
         assert "fictional_pack" in factor_codes(reliability), reliability
 
 
-def test_reliability_is_high_with_confirmed_fresh_resources_on_a_real_pack(
-    tmp_path: Path,
-) -> None:
+def test_reliability_is_high_on_a_real_pack(tmp_path: Path) -> None:
     client = make_client(tmp_path)
     prepare(client, fictional=False)
 
@@ -960,41 +891,12 @@ def test_reliability_is_high_with_confirmed_fresh_resources_on_a_real_pack(
         assert reliability["level"] == "high", reliability
 
 
-def test_reliability_is_low_with_an_estimated_consumed_resource(tmp_path: Path) -> None:
-    client = make_client(tmp_path)
-    prepare(client, fictional=False, manual=manual_doc(status="estimated"))
-
-    for reliability in reliabilities(client):
-        assert reliability["level"] == "low", reliability
-        assert mentions(reliability, "estimated_resource", "gold", "elixir"), reliability
-
-
-def test_reliability_is_low_with_a_consumed_resource_older_than_7_days(tmp_path: Path) -> None:
-    client = make_client(tmp_path)
-    prepare(client, fictional=False, manual=manual_doc(as_of=NOW - 7 * DAY - 1))
-
-    for reliability in reliabilities(client):
-        assert reliability["level"] == "low", reliability
-        assert mentions(reliability, "stale_resource", "gold", "elixir"), reliability
-
-
-def test_reliability_is_medium_otherwise(tmp_path: Path) -> None:
-    client = make_client(tmp_path)
-    # Exactly 7 days old: not older than 7 days, not less than 7 days old either.
-    prepare(client, fictional=False, manual=manual_doc(as_of=NOW - 7 * DAY))
-
-    for reliability in reliabilities(client):
-        assert reliability["level"] == "medium", reliability
-
-
 # ------------------------------------------------------------------- fictional data and proof
 
 
 def test_fictional_pack_is_flagged_and_no_estimate_is_shown_as_confirmed(tmp_path: Path) -> None:
     client = make_client(tmp_path)
-    manual = manual_doc()
-    manual["resources"]["gold"]["status"] = "estimated"
-    prepare(client, manual=manual)
+    prepare(client)
 
     plan = created_plan(client)
     recs = recommendations(client)
@@ -1004,8 +906,6 @@ def test_fictional_pack_is_flagged_and_no_estimate_is_shown_as_confirmed(tmp_pat
     for body in (plan, recs):
         for path, entry in provenances(body):
             if entry["source"] in ("model", "pack"):
-                assert entry["status"] != "confirmed", (path, entry)
-            if "gold" in path:
                 assert entry["status"] != "confirmed", (path, entry)
 
 

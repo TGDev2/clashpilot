@@ -2,8 +2,8 @@
 the task.
 
 Today `recommendations/now` lists only the planned starts at or after the clock: a start planned
-at the `now` of the plan (17:03) and read one minute later (17:04) vanishes, the page says "wait"
-and `farm_targets` forgets its cost. E37 lists those starts again as overdue actions.
+at the `now` of the plan (17:03) and read one minute later (17:04) vanishes and the page says
+"wait". E37 lists those starts again as overdue actions.
 
 Shapes that the task text leaves open are fixed here:
 
@@ -17,21 +17,16 @@ Shapes that the task text leaves open are fixed here:
   (`test_the_floats_are_those_of_the_latest_plan_at_its_now_not_at_the_clock`), and every frozen
   filter on `action == "start"` keeps today's meaning. It carries the `task_id`, `name`, `end`,
   `lane` and `lane_slot` of its assignment and `overdue_since` = its planned start; `at` is free.
-  Under `farm_mode` "on_demand" its `cost` is the cost of its payment in `farm_targets`.
 - Every action carries the new key `overdue_since`: null on the wait and on the future starts.
   The other keys keep today's order, no other key is added, and the top-level keys of the answer
   are today's. `next_login_at` (outside the OpenAPI schema properties, E05 guard) stays the
   earliest planned start at or after the clock.
-- `farm_targets` of an "on_demand" plan: `payments` also lists each overdue start (`at` = its
-  planned start, `cost` = its effective cost) and `totals` counts them; `session_end` is today's.
-  Read one hour after the plan, inside the same session, the targets are those read at the
-  plan's `now`.
 - "more than 24 h": an overdue start whose planned `end` satisfies `clock - end > 86400` is no
   longer listed (exactly 86400 s still is). The plan is then "signalled stale": `GET
   .../plans/latest` answers `stale: true` (the field the dashboard already shows); it stays false
   while no listed overdue start has expired so.
 - A start marked as launched (`POST .../plans/{plan_id}/events` `task_started`) is in no action
-  and no payment afterwards, whatever plan the replanning stores.
+  afterwards, whatever plan the replanning stores.
 - "the answer is identical to today" without overdue start: the actions are today's (an optional
   wait at the clock, then a `"start"` per assignment starting at `next_login_at`) and every
   `overdue_since` is null.
@@ -73,12 +68,9 @@ VILLAGE = "FICTIFCRIT"
 ROUTE = "/api/villages/{village_id}/recommendations/now"
 
 ENGINE = {"engine": "rollout", "profile": "repro"}
-TRACKED = {**ENGINE, "farm_mode": "tracked"}
-ON_DEMAND = {**ENGINE, "farm_mode": "on_demand"}
 
 # Daily sleep 22:00 -> 07:00 UTC: at NOW (08:00) the player is awake until 22:00.
 SLEEP = [{"weekday": None, "start": "22:00", "end": "07:00", "kind": "sleep"}]
-AWAKE_SESSION_END = NOW + 14 * HOUR
 ASLEEP_CLOCK = NOW + 15 * HOUR  # 23:00
 
 OLD_ACTION_KEYS = [
@@ -97,7 +89,6 @@ OLD_ACTION_KEYS = [
     "float_s",
     "critical",
     "date_gain_s",
-    "cost",
 ]
 OLD_ANSWER_KEYS = {
     "plan_id",
@@ -109,16 +100,6 @@ OLD_ANSWER_KEYS = {
     "proof",
     "actions",
     "critical_alerts",
-    "farm_targets",
-}
-
-
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
-PLENTIFUL: dict[str, Any] = {
-    "resources": {name: stock(10**9) for name in ("gold", "elixir", "dark_elixir")}
 }
 
 
@@ -162,7 +143,6 @@ def profile_doc(weekly: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 def village(
     tmp_path: Path,
     *,
-    manual: Mapping[str, Any] | None = None,
     weekly: Sequence[Mapping[str, Any]] = (),
     clock: int = NOW,
 ) -> Village:
@@ -182,8 +162,6 @@ def village(
         201,
     )
     ok(v.client.put(f"/api/villages/{VILLAGE}/schedule", json=profile_doc(weekly)))
-    if manual is not None:
-        ok(v.client.put(f"/api/villages/{VILLAGE}/manual", json=dict(manual)))
     return v
 
 
@@ -206,14 +184,14 @@ def recommendations(v: Village, at: int | None = None) -> dict[str, Any]:
     return body
 
 
-def tracked_village(tmp_path: Path) -> tuple[Village, dict[str, Any]]:
-    v = village(tmp_path, manual=PLENTIFUL)
-    return v, post_plan(v, TRACKED)
+def awake_village(tmp_path: Path) -> tuple[Village, dict[str, Any]]:
+    v = village(tmp_path)
+    return v, post_plan(v, ENGINE)
 
 
-def on_demand_village(tmp_path: Path) -> tuple[Village, dict[str, Any]]:
+def sleeping_village(tmp_path: Path) -> tuple[Village, dict[str, Any]]:
     v = village(tmp_path, weekly=SLEEP)
-    return v, post_plan(v, ON_DEMAND)
+    return v, post_plan(v, ENGINE)
 
 
 # --------------------------------------------------------------------------- expectations
@@ -292,24 +270,13 @@ def check_overdue(
         ), action
 
 
-def payments(body: Mapping[str, Any]) -> list[dict[str, Any]]:
-    targets = body["farm_targets"]
-    assert targets is not None
-    found: list[dict[str, Any]] = targets["payments"]
-    return sorted(found, key=lambda p: (p["at"], p["task_id"]))
-
-
-def positive(cost: Mapping[str, int]) -> dict[str, int]:
-    return {name: amount for name, amount in cost.items() if amount}
-
-
 # ============================================ 1. overdue starts come first, with overdue_since
 
 
 def test_the_starts_planned_since_the_plan_now_come_first_with_overdue_since(
     tmp_path: Path,
 ) -> None:
-    v, plan = tracked_village(tmp_path)
+    v, plan = awake_village(tmp_path)
     clock = NOW + HOUR
     expected = overdue_of(plan, clock)
     # The five starts of NOW (17:03 in the report, read at 17:04).
@@ -329,7 +296,7 @@ def test_the_starts_planned_since_the_plan_now_come_first_with_overdue_since(
 
 
 def test_a_start_planned_at_the_clock_is_a_future_action(tmp_path: Path) -> None:
-    v, plan = tracked_village(tmp_path)
+    v, plan = awake_village(tmp_path)
     later = min(a["start"] for a in planned(plan) if a["start"] > NOW)
     expected = overdue_of(plan, later)
     assert expected and all(a["start"] < later for a in expected), expected
@@ -345,59 +312,16 @@ def test_a_start_planned_at_the_clock_is_a_future_action(tmp_path: Path) -> None
     assert all(a["overdue_since"] is None for a in others), others
 
 
-def test_the_overdue_starts_of_an_on_demand_plan_carry_their_cost(tmp_path: Path) -> None:
-    v, plan = on_demand_village(tmp_path)
-    clock = NOW + HOUR
-    expected = overdue_of(plan, clock)
-    assert expected, plan["assignments"]
-
-    body = recommendations(v, clock)
-
-    overdue, _ = split(body)
-    check_overdue(overdue, expected)
-    paid = {p["task_id"]: p for p in payments(body)}
-    for action in overdue:
-        assert action["cost"] is not None, action
-        assert positive(action["cost"]) == positive(paid[action["task_id"]]["cost"]), action
-
-
-# ============================================ 2. overdue costs count in farm_targets
-
-
-def test_the_overdue_costs_count_in_the_farm_targets_at_their_planned_time(
-    tmp_path: Path,
-) -> None:
-    v, plan = on_demand_village(tmp_path)
-    at_plan = recommendations(v, NOW)["farm_targets"]
-    assert at_plan is not None and at_plan["session_end"] == AWAKE_SESSION_END
-    at_now = [p for p in at_plan["payments"] if p["at"] == NOW]
-    assert at_now and positive(at_plan["totals"]), at_plan
-
-    body = recommendations(v, NOW + HOUR)
-
-    targets = body["farm_targets"]
-    assert targets is not None
-    assert targets["session_end"] == at_plan["session_end"]
-    reference = sorted(at_plan["payments"], key=lambda p: (p["at"], p["task_id"]))
-    assert [{**p, "cost": positive(p["cost"])} for p in payments(body)] == [
-        {**p, "cost": positive(p["cost"])} for p in reference
-    ]
-    assert positive(targets["totals"]) == positive(at_plan["totals"])
-    overdue_ids = {a["task_id"] for a in overdue_of(plan, NOW + HOUR)}
-    assert {p["task_id"] for p in at_now} == overdue_ids
-
-
 # ============================================ 3. a start marked as launched is gone
 
 
-def test_a_start_marked_as_launched_is_neither_an_action_nor_a_payment(tmp_path: Path) -> None:
-    v, plan = on_demand_village(tmp_path)
+def test_a_start_marked_as_launched_is_no_longer_an_action(tmp_path: Path) -> None:
+    v, plan = sleeping_village(tmp_path)
     clock = NOW + HOUR
     before = recommendations(v, clock)
     overdue, _ = split(before)
     assert overdue, before["actions"]
     launched = overdue[0]["task_id"]
-    assert launched in {p["task_id"] for p in payments(before)}
 
     event = {"type": "task_started", "task_id": launched, "at": NOW}
     ok(v.client.post(f"/api/villages/{VILLAGE}/plans/{plan['plan_id']}/events", json=event))
@@ -408,7 +332,6 @@ def test_a_start_marked_as_launched_is_neither_an_action_nor_a_payment(tmp_path:
         body = recommendations(v, at)
         check_keys(body)
         assert launched not in {a["task_id"] for a in body["actions"]}, body["actions"]
-        assert launched not in {p["task_id"] for p in payments(body)}
 
 
 # ============================================ 4. more than 24 h after its end: dropped, stale
@@ -417,7 +340,7 @@ def test_a_start_marked_as_launched_is_neither_an_action_nor_a_payment(tmp_path:
 def test_an_overdue_start_ended_more_than_a_day_ago_is_dropped_and_the_plan_is_stale(
     tmp_path: Path,
 ) -> None:
-    v, plan = tracked_village(tmp_path)
+    v, plan = awake_village(tmp_path)
     first_end = min(a["end"] for a in planned(plan) if a["start"] == NOW)
     ended = {a["task_id"] for a in planned(plan) if a["start"] == NOW and a["end"] == first_end}
     assert latest(v)["stale"] is False
@@ -444,7 +367,7 @@ def test_an_overdue_start_ended_more_than_a_day_ago_is_dropped_and_the_plan_is_s
 
 
 def test_listed_overdue_starts_leave_the_plan_fresh(tmp_path: Path) -> None:
-    v, _ = tracked_village(tmp_path)
+    v, _ = awake_village(tmp_path)
     body = recommendations(v, NOW + HOUR)
     overdue, _ = split(body)
     assert overdue, body["actions"]
@@ -467,7 +390,7 @@ def assert_today_s_answer(body: Mapping[str, Any], plan: Mapping[str, Any], cloc
 
 
 def test_at_the_plan_now_the_answer_is_today_s(tmp_path: Path) -> None:
-    v, plan = tracked_village(tmp_path)
+    v, plan = awake_village(tmp_path)
     assert_today_s_answer(recommendations(v, NOW), plan, NOW)
 
 
@@ -476,16 +399,14 @@ def test_between_the_plan_now_and_its_first_start_the_answer_is_today_s(
 ) -> None:
     # Planned at 23:00, asleep: every start waits for 07:00, nothing is due at 23:30.
     v = village(tmp_path, weekly=SLEEP, clock=ASLEEP_CLOCK)
-    plan = post_plan(v, ON_DEMAND)
+    plan = post_plan(v, ENGINE)
     clock = ASLEEP_CLOCK + HOUR // 2
     assert overdue_of(plan, clock) == [] and expired_of(plan, clock) == []
-    reference = recommendations(v, ASLEEP_CLOCK)
 
     body = recommendations(v, clock)
 
     assert_today_s_answer(body, plan, clock)
     assert body["actions"][0]["action"] == "wait"
-    assert body["farm_targets"] == reference["farm_targets"]
     assert latest(v)["stale"] is False
 
 

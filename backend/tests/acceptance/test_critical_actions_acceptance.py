@@ -132,20 +132,8 @@ def export_doc(
     return doc
 
 
-def manual_doc(
-    *,
-    elixir: int = 1_000_000,
-    dark_elixir: int = 1_000_000,
-    events: Sequence[Mapping[str, Any]] = (),
-) -> dict[str, Any]:
-    amounts = {"gold": 1_000_000, "elixir": elixir, "dark_elixir": dark_elixir}
-    return {
-        "resources": {
-            name: {"value": value, "status": "confirmed", "as_of": NOW}
-            for name, value in amounts.items()
-        },
-        "events": [dict(event) for event in events],
-    }
+def manual_doc(*, events: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    return {"events": [dict(event) for event in events]}
 
 
 def modifier(
@@ -567,19 +555,6 @@ def test_every_stopped_critical_chain_raises_its_own_alert(tmp_path: Path) -> No
     ]
 
 
-def test_a_stopped_chain_whose_next_task_is_not_planned_has_no_start_nor_delay(
-    tmp_path: Path,
-) -> None:
-    v = village(tmp_path, manual=manual_doc(dark_elixir=0))  # the hero cannot be paid
-    plan = make_plan(v)
-    assert not set(HERO_TASKS) & set(plan)
-
-    body = recommendations(v)
-
-    assert chain_alerts(body) == [chain_stopped(HERO, 2, None, NOW)]
-    assert lane_alerts(body) == []
-
-
 def test_a_chain_is_stopped_only_once_its_running_requirement_is_finished(
     tmp_path: Path,
 ) -> None:
@@ -638,38 +613,6 @@ def test_a_critical_lane_is_stopped_only_once_its_running_job_is_finished(tmp_pa
         assert lane_alerts(recommendations(v, now)) == [], done - now
     for now in (done, done + HOUR):
         assert lane_alerts(recommendations(v, now)) == [lane_stopped("lab", start, now)]
-
-
-def test_a_critical_lane_without_any_planned_task_is_stopped_while_one_is_ready(
-    tmp_path: Path,
-) -> None:
-    v = village(tmp_path, manual=manual_doc(elixir=0), durations=LONG_RESEARCH)  # no research paid
-    plan = make_plan(v)
-    assert lane_starts(plan, "lab") == []
-
-    assert lane_alerts(recommendations(v)) == [lane_stopped("lab", None, NOW)]
-
-
-def test_a_critical_lane_without_any_planned_task_waits_for_a_ready_one(tmp_path: Path) -> None:
-    # Every first research needs the ballista upgrade, which is running.
-    done = NOW + 2 * HOUR
-    pack = pack_doc()
-    for row in pack["levels"]:
-        if row["data_id"] in (SCOUT, SAPPER) and row["level"] == 2:
-            row["requires"].append({"data_id": BALLISTA, "level": 2})
-    v = village(
-        tmp_path,
-        pack=pack,
-        export=export_doc(running={BALLISTA: done}),
-        manual=manual_doc(elixir=0),
-        durations=LONG_RESEARCH,
-    )
-    plan = make_plan(v)
-    assert lane_starts(plan, "lab") == []
-
-    for now in (NOW, done - 1):
-        assert lane_alerts(recommendations(v, now)) == [], done - now
-    assert lane_alerts(recommendations(v, done)) == [lane_stopped("lab", None, done)]
 
 
 # --------------------------------------------------------------------------- unchanged answer

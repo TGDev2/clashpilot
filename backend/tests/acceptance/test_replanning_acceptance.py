@@ -34,8 +34,9 @@ Shapes that the task text leaves open are fixed here:
 - A job already started keeps its task id as `FrozenJob.task_id`. A job running at the new now is
   listed in the plan as a `frozen` assignment; a job that has ended may be left out, and when it is
   listed it keeps its start, its lane slot and its real end.
-- A rune used at the new now gives a `Problem` whose initial stock of its resource is the cap, and
-  `resources_corrected` gives a `Problem` whose initial stock is the corrected value.
+- The plan reads no resource (no stock nor income): the effect of a rune and of
+  `resources_corrected` on the `Problem`, and the stock inputs, were removed from this frozen file
+  with the farm mode; both events are still accepted and journaled.
 - `GET plans/latest` carries `stale`. `GET journal` answers the rows as a JSON list or under
   `entries`, each `{type, at, task_id, payload, plan_id}`; `task_id` is null for an event without
   task. A refused event changes nothing: same latest plan, same journal, same stored plans.
@@ -257,8 +258,8 @@ def base_export(*, timestamp: int = EXPORTED_AT) -> dict[str, Any]:
     }
 
 
-def items_export(*, storage: bool = False) -> dict[str, Any]:
-    """Two mortars and a spell running; with `storage`, a gold storage of 9000."""
+def items_export() -> dict[str, Any]:
+    """Two mortars and a spell running."""
     buildings: list[dict[str, Any]] = [
         {"data": TOWN_HALL, "lvl": 2},
         {"data": HUT, "lvl": 1},
@@ -268,8 +269,6 @@ def items_export(*, storage: bool = False) -> dict[str, Any]:
         {"data": MORTAR, "lvl": 1, "timer": 36000 + HOUR},
         {"data": MORTAR, "lvl": 1, "timer": 72000 + HOUR},
     ]
-    if storage:
-        buildings.append({"data": STORAGE, "lvl": 2})
     return {
         "tag": TAG,
         "timestamp": EXPORTED_AT,
@@ -300,27 +299,8 @@ def slack_export() -> dict[str, Any]:
     }
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-
-def manual_doc(
-    *,
-    builders: int = 3,
-    gold: int = 100_000,
-    magic_items: dict[str, int] | None = None,
-) -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
-    return {
-        "resources": {
-            "gold": resource(gold),
-            "elixir": resource(50_000),
-            "dark_elixir": resource(5_000),
-        },
-        "builders_total": builders,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
-        "magic_items": magic_items or {},
-    }
+def manual_doc(*, builders: int = 3, magic_items: dict[str, int] | None = None) -> dict[str, Any]:
+    return {"builders_total": builders, "magic_items": magic_items or {}}
 
 
 def profile_doc(
@@ -857,34 +837,6 @@ def test_task_finished_early_frees_the_lane_and_advances_the_next_task(tmp_path:
     check_valid(problem, after)
 
 
-# --------------------------------------------------------------------------- resources
-
-
-def test_resources_corrected_down_delays_an_unfunded_task(tmp_path: Path) -> None:
-    v = village(tmp_path)
-    plan = create_plan(v)
-    pack = items_pack()
-    funded_now = [
-        e["task_id"]
-        for e in planned(plan)
-        if e["start"] == NOW and cost_of(pack, e["task_id"]).get("gold", 0) > 0
-    ]
-    assert funded_now, planned(plan)
-
-    with spying() as spy:
-        replan(v, {"type": "resources_corrected", "resources": {"gold": 0}})
-    problem = spy.last.problem
-    after = latest(v)
-
-    assert problem.resources.initial["gold"] == 0
-    starts = {e["task_id"]: e["start"] for e in planned(after)}
-    for task_id in funded_now:
-        assert task_id not in starts or starts[task_id] > NOW, (task_id, starts.get(task_id))
-    assert any(task_id in starts for task_id in funded_now)
-    result = check_valid(problem, after)
-    assert "insufficient_funds" not in {violation.code for violation in result.violations}
-
-
 # --------------------------------------------------------------------------- schedule
 
 
@@ -1102,26 +1054,6 @@ def test_a_research_potion_speeds_up_the_running_lab_job_only(tmp_path: Path) ->
         },
     )
     check_valid(spy.last.problem, after)
-
-
-def test_a_rune_of_gold_fills_the_gold_storage_at_at(tmp_path: Path) -> None:
-    v = village(tmp_path, export=items_export(storage=True), manual=manual_doc(gold=1000))
-    with spying() as first:
-        create_plan(v)
-    initial = first.last.problem.resources
-    assert initial.cap["gold"] == 9000
-    assert initial.initial["gold"] < 9000
-
-    with spying() as spy:
-        replan(v, item_used("rune_of_gold", None, NOW))
-    problem = spy.last.problem
-
-    assert problem.resources.cap["gold"] == 9000
-    assert problem.resources.initial["gold"] == 9000
-    for name, amount in initial.initial.items():
-        if name != "gold":
-            assert problem.resources.initial[name] == amount, name
-    check_valid(problem, latest(v))
 
 
 # --------------------------------------------------------------------------- dry run and errors
