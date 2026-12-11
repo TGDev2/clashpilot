@@ -148,7 +148,9 @@ def _parse_current(data: Mapping[str, Any], imported_at: int) -> VillageSnapshot
         if isinstance(entries, list):
             _read_section(section, entries, exported_at, items, running, warnings)
     boosts = data.get("boosts")
-    if isinstance(boosts, Mapping) and set(boosts) - _HARMLESS_BOOSTS:
+    if not isinstance(boosts, Mapping):
+        boosts = {}
+    if set(boosts) - _HARMLESS_BOOSTS:
         # A potion speeds up the countdown, so the remaining time read here may not be the real one.
         warnings.append("Un boost est actif : les timers peuvent être faussés.")
     return VillageSnapshot(
@@ -159,6 +161,12 @@ def _parse_current(data: Mapping[str, Any], imported_at: int) -> VillageSnapshot
         running=tuple(running),
         unknown_sections={key: value for key, value in data.items() if key not in _KNOWN_KEYS},
         warnings=tuple(warnings),
+        # Each value is read as the seconds left at the export time.
+        boosts={
+            key: value
+            for key, value in boosts.items()
+            if key not in _HARMLESS_BOOSTS and (_integer(value) or 0) > 0
+        },
     )
 
 

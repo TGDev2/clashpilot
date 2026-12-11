@@ -325,6 +325,14 @@ export function NowPage() {
           </Section>
         )}
         {noPlan && lastPlan === undefined && <p className="text-mist">{fr.now.noPlan}</p>}
+        {(latest.data?.warnings ?? []).includes("export_boost_active") && (
+          <div
+            role="alert"
+            className="rounded-lg border border-estimated/60 bg-estimated/10 p-3 text-sm"
+          >
+            <p>{fr.now.boostActive}</p>
+          </div>
+        )}
         {(answer?.critical_alerts ?? []).map((alert) => (
           <StoppedAlert
             key={alert.code === "chain_stopped" ? alert.task_id : alert.lane}

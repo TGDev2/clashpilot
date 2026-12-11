@@ -34,6 +34,11 @@ is compiled with every resource farmed on demand (`compile_problem(..., farm_mod
 `no_farm_rate` warning is given, the typed stock gives no reliability factor, and the body keeps
 the effective cost of each planned start (`costs`, read by `recommendations/now`). `input_hash`
 covers it when it is `"on_demand"`.
+
+The boosts running at the export time (C04, ADR-A3) give every plan of that snapshot the warning
+`export_boost_active`, even once they are over: the timers were read while they ran. A
+`builder_boost` also ends the running builder jobs of the home village sooner when the pack has the
+builder potion rule (`boosted_snapshot`, applied by `compile_inputs`).
 """
 
 from __future__ import annotations
@@ -46,7 +51,8 @@ from dataclasses import dataclass
 from typing import Any, Literal, Self
 
 from clashpilot.gamedata.pack import GamePack
-from clashpilot.ingest.state import ManualState, Village, VillageSnapshot
+from clashpilot.gamedata.rules import PotionRule, item_rule
+from clashpilot.ingest.state import ManualState, RunningJob, Village, VillageSnapshot
 from clashpilot.planning.compile import HOME, compile_problem, running_jobs
 from clashpilot.planning.critical import prioritize_critical, unknown_lanes
 from clashpilot.planning.explain import consumed_resources, explain_plan, reliability
@@ -74,6 +80,9 @@ FALLBACK_ENGINE = "rollout"
 REPRODUCIBLE_ENGINES = frozenset({"baseline", "rollout"})
 NO_FARM_RATE = "no_farm_rate"
 WAR_DETECTION_UNAVAILABLE = "war_detection_unavailable"
+EXPORT_BOOST_ACTIVE = "export_boost_active"
+# Boost key of the export -> the potion rule of the pack it applies. Only confirmed keys.
+EXPORT_BOOST_POTIONS = {"builder_boost": "builder_potion"}
 
 
 class UnknownEngineError(LookupError):
@@ -444,6 +453,33 @@ def engine(name: str) -> Planner:
     return PLANNERS[name]
 
 
+def boosted_snapshot(snapshot: VillageSnapshot, pack: GamePack, base: Village) -> VillageSnapshot:
+    """`snapshot` with the running jobs its boosts speed up ending sooner.
+
+    A boost acts from the export time for the seconds it has left, at most one potion long, on
+    every running job of the home village in the lane of its potion. Without the rule in the pack,
+    and for the builder base, the ends stay those of the export.
+    """
+    if base != HOME:
+        return snapshot
+    running = snapshot.running
+    for boost, potion in EXPORT_BOOST_POTIONS.items():
+        seconds = snapshot.boosts.get(boost)
+        rule = item_rule(pack, potion)
+        if seconds is None or not isinstance(rule, PotionRule):
+            continue
+        left = dataclasses.replace(rule, duration_s=min(seconds, rule.duration_s))
+        running = tuple(_boosted_job(job, pack, left, snapshot.exported_at) for job in running)
+    return dataclasses.replace(snapshot, running=running)
+
+
+def _boosted_job(job: RunningJob, pack: GamePack, potion: PotionRule, at: int) -> RunningJob:
+    item = pack.item(job.data_id)
+    if job.village != HOME or item is None or item.lane != potion.lane:
+        return job
+    return dataclasses.replace(job, finish_at=potion.end_after(at, job.finish_at))
+
+
 def compile_inputs(
     inputs: PlanInputs,
     now: int,
@@ -454,15 +490,17 @@ def compile_inputs(
     farm_mode: FarmMode = "tracked",
 ) -> tuple[Problem, dict[str, KnownJob]]:
     """The problem of the village `base` from the export and the journal at `now`, and every
-    started job known then, its resources farmed as `farm_mode` says.
+    started job known then, its resources farmed as `farm_mode` says. The jobs of the export end
+    as `boosted_snapshot` says.
 
     `carried` keeps the `(start, lane_slot)` an earlier plan gave the jobs of the export.
     Raises `MissingInputError`.
     """
-    running = running_jobs(inputs.snapshot, inputs.pack, now, base)
-    state, known = replay(inputs.journal, running, inputs.snapshot.exported_at, carried)
+    snapshot = boosted_snapshot(inputs.snapshot, inputs.pack, base)
+    running = running_jobs(snapshot, inputs.pack, now, base)
+    state, known = replay(inputs.journal, running, snapshot.exported_at, carried)
     problem = compile_problem(
-        inputs.snapshot,
+        snapshot,
         inputs.manual,
         inputs.pack,
         inputs.schedule_profile,
@@ -523,6 +561,8 @@ def describe(
         warnings.append(NO_FARM_RATE)
     if params.war_detection_unavailable:
         warnings.append(WAR_DETECTION_UNAVAILABLE)
+    if inputs.snapshot.boosts:
+        warnings.append(EXPORT_BOOST_ACTIVE)
     warnings = list(dict.fromkeys(warnings))
     reproducible = params.profile == "repro" or params.engine in REPRODUCIBLE_ENGINES
     digest = input_hash(

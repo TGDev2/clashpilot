@@ -71,6 +71,8 @@ from clashpilot.planning.service import (
     InvalidGoalError,
     InvalidPlanError,
     PlanInputs,
+    PlanOutcome,
+    PlanParams,
     UnknownEngineError,
     UnknownLaneError,
     UnknownStrategyError,
@@ -85,6 +87,8 @@ from clashpilot.storage import preferences as preferences_store
 from clashpilot.storage.db import open_db
 
 router = APIRouter(prefix="/api/villages", tags=["plans"])
+# Computations of one POST plans whose base journal changed before the write (ADR-A2).
+PLAN_ATTEMPTS = 3
 
 
 class GoalRef(BaseModel):
@@ -548,20 +552,46 @@ def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
         raise _village_not_found(village_id)
     if params.base == "home":
         params = dataclasses.replace(params, **_war_params(request, village_id, stored, now))
-    with open_db(_data_dir(request)) as connection:
-        snapshot_id, snapshot = found
-        pack = store.active_pack(connection)
-        if pack is None:
-            raise _no_active_pack()
-        inputs = PlanInputs(
-            snapshot=snapshot,
-            manual=store.manual_state(connection, village_id),
-            pack=pack,
-            schedule_profile=store.schedule_profile(connection, village_id),
-            journal=journal_store.entries(connection, village_id, params.base),
-        )
+    # ADR-A2: the engine runs outside any transaction; the write checks, inside its own
+    # BEGIN IMMEDIATE, that the journal of the base is still the one it read, else computes again.
+    for _attempt in range(PLAN_ATTEMPTS):
+        with open_db(_data_dir(request)) as connection:
+            found = store.latest_snapshot_row(connection, village_id)
+            if found is None:
+                raise _village_not_found(village_id)
+            snapshot_id, snapshot = found
+            pack = store.active_pack(connection)
+            if pack is None:
+                raise _no_active_pack()
+            inputs = PlanInputs(
+                snapshot=snapshot,
+                manual=store.manual_state(connection, village_id),
+                pack=pack,
+                schedule_profile=store.schedule_profile(connection, village_id),
+                journal=journal_store.entries(connection, village_id, params.base),
+            )
+            last_entry = journal_store.last_entry_id(connection, village_id, params.base)
+        outcome = _computed(inputs, params, overrides, now)
+        plan_id: int | None = None
+        with open_db(_data_dir(request)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if journal_store.last_entry_id(connection, village_id, params.base) == last_entry:
+                plan_id = store.save_plan(
+                    connection, village_id, outcome, now, snapshot_id=snapshot_id
+                )
+        if plan_id is not None:
+            return PlanOut.model_validate({"plan_id": plan_id, **outcome.body, "stale": False})
+    raise ApiError(
+        409, "plan_outdated", "Le journal a changé pendant le calcul ; relancez le calcul."
+    )
+
+
+def _computed(
+    inputs: PlanInputs, params: PlanParams, overrides: Mapping[str, Any], now: int
+) -> PlanOutcome:
+    """`create_plan`, its errors turned into API errors."""
     try:
-        outcome = create_plan(inputs, params, overrides, now)
+        return create_plan(inputs, params, overrides, now)
     except InvalidGoalError as error:
         raise _invalid_goal(error) from None
     except UnknownStrategyError as error:
@@ -572,9 +602,6 @@ def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
         raise ApiError(422, "unknown_lane", f"File inconnue : {', '.join(error.lanes)}.") from None
     except InvalidPlanError as error:
         raise _invalid_plan(error) from None
-    with open_db(_data_dir(request)) as connection:
-        plan_id = store.save_plan(connection, village_id, outcome, now, snapshot_id=snapshot_id)
-    return PlanOut.model_validate({"plan_id": plan_id, **outcome.body, "stale": False})
 
 
 @router.post(
@@ -583,7 +610,11 @@ def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
     response_model=PlanOut,
     responses={
         404: {"model": ErrorBody, "description": "Unknown village (code village_not_found)."},
-        409: {"model": ErrorBody, "description": "Code missing_input or no_active_pack."},
+        409: {
+            "model": ErrorBody,
+            "description": "Code missing_input, no_active_pack or plan_outdated (the journal "
+            "changed during three computations).",
+        },
         422: {
             "model": ErrorBody,
             "description": "Code unknown_engine, unknown_strategy, invalid_goal, unknown_lane "
@@ -844,6 +875,7 @@ def _replan(
             schedule_profile=store.schedule_profile(connection, village_id),
             journal=journal_store.entries(connection, village_id, base),
         )
+        last_entry = journal_store.last_entry_id(connection, village_id, base)
     previous = PreviousPlan(
         plan_id=stored.plan_id,
         body=stored.body,
@@ -865,6 +897,20 @@ def _replan(
     new_plan_id: int | None = None
     if not payload.dry_run:
         with open_db(_data_dir(request)) as connection:
+            # ADR-A2: write only if neither the latest plan nor the journal of the base changed
+            # during the computation; a 409 raised here is rolled back by open_db.
+            connection.execute("BEGIN IMMEDIATE")
+            latest = store.latest_plan(connection, village_id, base)
+            if (
+                latest is None
+                or latest.plan_id != stored.plan_id
+                or journal_store.last_entry_id(connection, village_id, base) != last_entry
+            ):
+                raise ApiError(
+                    409,
+                    "plan_outdated",
+                    f"Le plan {plan_id} a changé pendant le calcul ; relancez l'action.",
+                )
             new_plan_id = store.save_plan(
                 connection,
                 village_id,

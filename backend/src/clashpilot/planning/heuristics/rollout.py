@@ -7,6 +7,11 @@ candidates: the immediate start, recorded with `INVALID_SCORE` without evaluatio
 chosen, and its next valid start, scored normally. Scoring a candidate means applying it to a copy
 of the state, completing the plan with the base policy and taking `score(simulate(...))`.
 
+Strict mode keeps a builder from idling while a task could start: when some ready task may start
+now, at least one such immediate start is scored (added after the K best when none of them can)
+and the wait candidate is dropped; a deferred start is scored only if it is not later than the
+next point, which the wait candidate otherwise reaches first.
+
 The evaluations of one run never exceed `config.max_rollouts`: at each point only the K best ready
 tasks by ratio are scored, K being the remaining budget spread over the pending tasks; once the
 budget is spent, the base policy finishes the plan without further decisions. Every scored
@@ -117,8 +122,15 @@ class _Run:
         state = self.state
         now = state.t
         limit = max(1, self.budget // max(1, len(state.pending)))
+        evaluated = ready[:limit]
+        strict = self.problem.policy.mode == "strict"
+        startable: list[Task] = []
+        if strict:
+            startable = [task for task in ready if state.start_allowed(task, now)]
+            if startable and not any(task in startable for task in evaluated):
+                evaluated = [*evaluated, startable[0]]
         candidates: list[Candidate] = []
-        for task in ready[:limit]:
+        for task in evaluated:
             if self.budget <= 0:
                 break
             if state.start_allowed(task, now):
@@ -127,8 +139,13 @@ class _Run:
                 continue
             candidates.append(Candidate(task_id=task.id, start=now, score=INVALID_SCORE))
             later = state.next_valid_start(task, now)
-            if later is not None:
-                candidates.append(self.scored(Candidate(task_id=task.id, start=later, score=0.0)))
+            if later is None:
+                continue
+            if strict and following is not None and later > following:
+                continue
+            candidates.append(self.scored(Candidate(task_id=task.id, start=later, score=0.0)))
+        if startable:
+            return candidates
         if following is not None and self.budget > 0:
             candidates.append(self.scored(Candidate(task_id=None, start=following, score=0.0)))
         return candidates

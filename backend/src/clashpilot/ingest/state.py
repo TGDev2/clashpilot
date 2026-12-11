@@ -42,7 +42,10 @@ class RunningJob:
 
 @dataclass(frozen=True)
 class VillageSnapshot:
-    """A parsed export. `tag` is uppercase without `#`; `format_version` names its adapter."""
+    """A parsed export. `tag` is uppercase without `#`; `format_version` names its adapter.
+
+    `boosts` holds the boosts running at `exported_at`: export key -> seconds left.
+    """
 
     tag: str
     exported_at: int
@@ -52,6 +55,7 @@ class VillageSnapshot:
     unknown_sections: Mapping[str, Any] = field(default_factory=dict)
     warnings: tuple[str, ...] = ()
     format_version: str = ""
+    boosts: Mapping[str, int] = field(default_factory=dict)
 
 
 HomeResource = Literal[

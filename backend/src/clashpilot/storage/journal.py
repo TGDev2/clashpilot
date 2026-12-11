@@ -36,6 +36,20 @@ def add_entry(
     return entry_id
 
 
+def last_entry_id(connection: sqlite3.Connection, village_id: str, base: Village) -> int | None:
+    """The largest `entry_id` of the journal of `base` (same rule as `entries`), None if empty.
+
+    A plan write compares it before and after the computation (ADR-A2). The last element of
+    `entries` would not do: they are ordered by `at`, and an event dated earlier may come later."""
+    row = connection.execute(
+        "SELECT MAX(j.entry_id) FROM journal j LEFT JOIN plans p ON p.plan_id = j.plan_id "
+        "WHERE j.village_id = ? AND COALESCE(p.base, 'home') = ?",
+        (village_id, base),
+    ).fetchone()
+    found: int | None = row[0]
+    return found
+
+
 def entries(
     connection: sqlite3.Connection, village_id: str, base: Village | None = None
 ) -> tuple[JournalEntry, ...]:
