@@ -2,8 +2,8 @@
 
 Planificateur local d'améliorations pour Clash of Clans : un backend FastAPI (Python 3.13,
 OR-Tools) qui sert aussi l'application React construite, le tout dans un seul processus. Le plan
-tient compte de vos constructeurs, de vos horaires de jeu et de vos ressources, et chaque
-résultat dit d'où vient la donnée (confirmée, estimée ou inconnue).
+tient compte de vos constructeurs et de vos horaires de jeu (pas de vos ressources, que vous
+réunissez vous-même), et chaque résultat dit d'où vient la donnée (confirmée, estimée ou inconnue).
 
 Projet non officiel, sans lien avec Supercell.
 
@@ -59,8 +59,8 @@ Un pack ne doit pas dépasser 5 Mo.
    la page « Changements » montre ce qui a bougé. Si un boost était actif lors de l'export, **Que
    faire maintenant ?** vous le signale (et une potion d'ouvrier décrite par le pack de données
    avance les travaux d'ouvrier en cours) : réimportez votre village une fois le boost terminé.
-3. Complétez la **Saisie manuelle** (ressources en stock, revenu par heure, nombre de
-   constructeurs) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
+3. Complétez la **Saisie manuelle** (nombre de constructeurs ; le plan ne lit ni les ressources
+   en stock ni le revenu par heure) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
    pas, jamais compté comme zéro.
 4. Renseignez vos horaires dans **Réglages**, puis calculez votre plan dans **Que faire
    maintenant ?**.
@@ -96,31 +96,17 @@ Limites :
   débloqué, comptez-le vous-même dans « Nombre de constructeurs » ;
 - les niveaux payables « en or ou en élixir » des ouvriers sont écartés du pack et signalés.
 
-## Mode « je farme ce qu'il faut » et préférences
+## Ressources et préférences
 
-Si vous ne voulez pas tenir à jour votre stock ni votre revenu, cochez dans **Réglages**, section
-« Ressources », la case « Je farme ce qu'il faut (pas de stock ni de revenu à saisir) ». Le réglage
-vaut pour le village affiché (Village principal ou Base des ouvriers) : cochez-le pour chaque village
-où vous le voulez.
+Le plan ne suit pas vos ressources : c'est à vous de réunir ce qu'il faut pour chaque amélioration.
+Il ne demande ni stock ni revenu et ne retarde rien faute de fonds ; « Que faire maintenant ? »
+n'affiche aucun coût. Le coût d'un niveau reste visible dans sa fiche (Données de jeu).
 
-- Le plan suppose alors que chaque amélioration est payable au moment voulu : c'est à vous de farmer
-  ce qu'il faut. Le stock et le revenu saisis sont ignorés pour ce village, et la Saisie manuelle
-  n'affiche plus leurs champs (le nombre de constructeurs, les objets magiques et les événements
-  restent à saisir).
-- **Que faire maintenant ?** affiche « À farmer avant {heure} : » avec le total par ressource à
-  réunir avant la fin de votre prochaine session de jeu, puis la liste datée des paiements prévus ;
-  chaque amélioration à lancer indique son coût.
-
-Limite : les paiements d'un même instant ne peuvent pas dépasser le plafond des réserves du village
-(la capacité de stockage calculée d'après l'export). On ne peut pas farmer plus que ce qu'on peut
-stocker : une amélioration plus chère que ce plafond n'est pas planifiée.
-
-**Préférences enregistrées.** Le mode de ressources et les choix de la page **Stratégie**
-(stratégie, composition, options de l'Hôtel de Ville) sont enregistrés comme préférences du village
-affiché, sur le serveur : le bouton de calcul de la page Stratégie les enregistre avant de calculer.
-Chaque nouveau plan les reprend ensuite, y compris celui du bouton « Calculer mon plan » de Que
-faire maintenant ?. Sans préférence enregistrée, tout se calcule comme avant (stock et revenu
-suivis).
+**Préférences enregistrées.** Les choix de la page **Stratégie** (stratégie, composition, options
+de l'Hôtel de Ville) sont enregistrés comme préférences du village affiché, sur le serveur : le
+bouton de calcul de la page Stratégie les enregistre avant de calculer. Chaque nouveau plan les
+reprend ensuite, y compris celui du bouton « Calculer mon plan » de Que faire maintenant ?. Sans
+préférence enregistrée, tout se calcule comme avant.
 
 ## Date d'Hôtel de Ville et chemin critique
 
