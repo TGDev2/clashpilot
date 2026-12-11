@@ -9,8 +9,8 @@ never guess a value (ADR-2).
   jobs running on the `builder` and `lab` lanes.
 - `gem_finish`: read by E19 only.
 
-Any other key (a rune or a helper upgrade of an older pack, for instance) is pack data that no
-reader recognises: the plan reads no resource (T06, T07).
+Any other key (a rule of an older pack, for instance) is pack data that no reader recognises:
+the plan reads no resource (T06, T07).
 """
 
 from __future__ import annotations

@@ -61,8 +61,8 @@ def _unknown_event_type(errors: Sequence[Mapping[str, Any]]) -> str | None:
     """The tag of a body whose `type` names no known event, else None.
 
     The event body of `POST .../plans/{plan_id}/events` is the only request body that is a union
-    told apart by its `type` (E11): an unknown type there, such as `resources_corrected` removed by
-    T07, is an `invalid_event` rather than a malformed request.
+    told apart by its `type` (E11): an unknown type there, such as an event type that was
+    removed, is an `invalid_event` rather than a malformed request.
     """
     for entry in errors:
         if entry.get("type") == "union_tag_invalid" and tuple(entry.get("loc", ())) == ("body",):

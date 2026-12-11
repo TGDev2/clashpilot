@@ -21,7 +21,7 @@ A plan belongs to one village (E32): `base` (body of `POST plans`, query of the 
 latest plan of its base, an event is judged against it, and the journal of a base holds the events
 of its plans: without `base`, every answer is the one of the main village.
 
-A plan reads no resource (T06): there is no farm mode, and no action carries a cost.
+A plan reads no resource (T06): it only schedules durations, queues and prerequisites.
 
 `POST plans` takes each key of `PlanPreferences` that its body lacks from the preferences stored
 for the plan's base (E35, routers/preferences.py); a key present in the body wins, and the stored
