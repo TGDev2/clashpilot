@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 
-from clashpilot.planning.model import Policy, Problem, ResourceModel, Task
+from clashpilot.planning.model import Policy, Problem, Task
 from support.problems import DAY, HOUR, NOW, make_calendar, make_problem, make_task
 
 
@@ -28,9 +28,8 @@ def generate_problem(
 ) -> Problem:
     """A fictional instance of `n_tasks` tasks in chains of `levels` upgrades, from a fixed seed.
 
-    One chain in five lives in the lab. Durations go from 30 min to 8 h, costs from 500 to 5000,
-    values are the hours scaled by a factor in [0.5, 2]. Nights every day, policy `progress`,
-    plentiful income so that every task is fundable within the horizon.
+    One chain in five lives in the lab. Durations go from 30 min to 8 h, values are the hours
+    scaled by a factor in [0.5, 2]. Nights every day, policy `progress`.
     """
     rng = random.Random(seed)
     tasks: list[Task] = []
@@ -38,19 +37,20 @@ def generate_problem(
     while len(tasks) < n_tasks:
         data_id = 1000 + chain
         lane = "lab" if chain % 5 == 0 else "builder"
-        resource = "elixir" if lane == "lab" else "gold"
         previous: str | None = None
         for to_level in range(2, 2 + levels):
             if len(tasks) >= n_tasks:
                 break
             name = f"{data_id}:0:{to_level}"
             duration_s = 300 * rng.randint(6, 96)
+            # The instances drew a price here before T08: the draw stays, unused, so that a seed
+            # still gives the same durations and values (and the plans pinned on them hold).
+            rng.randint(5, 50)
             tasks.append(
                 make_task(
                     name,
                     lane=lane,
                     duration_s=duration_s,
-                    cost={resource: 100 * rng.randint(5, 50)},
                     requires=() if previous is None else (previous,),
                     value=round(duration_s / HOUR * rng.uniform(0.5, 2.0), 3),
                     category="troop" if lane == "lab" else "defense",
@@ -63,11 +63,6 @@ def generate_problem(
         horizon_end=NOW + days * DAY,
         lanes={"builder": builders, "lab": 1},
         tasks=tuple(tasks),
-        resources=ResourceModel(
-            initial={"gold": 20_000, "elixir": 20_000},
-            cap={"gold": 10**6, "elixir": 10**6},
-            income_per_hour={"gold": 5000, "elixir": 5000},
-        ),
         calendar=make_calendar(sleep=nightly_sleep(days + 1)),
         policy=Policy(mode="progress"),
     )

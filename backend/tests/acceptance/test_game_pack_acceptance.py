@@ -196,7 +196,7 @@ def test_validation_collects_every_error_at_once() -> None:
     level_row(data, CANNON, 2)["source"] = "s-absent"
     level_row(data, CANNON, 3)["requires"].append({"data_id": 111, "level": 1})
     level_row(data, CANNON, 4)["duration_s"] = -5
-    del data["rules"]["rune_of_gold"]["source"]
+    del data["rules"]["builder_potion"]["source"]
     assert len(validation_errors(data)) == 4
 
 

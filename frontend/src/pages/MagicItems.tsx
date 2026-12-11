@@ -8,14 +8,12 @@ import { ProofLabel } from "../components/ProofLabel";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { Button, PageTitle, Section, TextAlert } from "../components/ui";
 import { fr } from "../i18n/fr";
-import { formatNumber, formatSigned, resourceLabel } from "../lib/format";
+import { formatSigned } from "../lib/format";
 import { uniqueKeys } from "../lib/keys";
 import { useVillage } from "../state/village";
 
 type Comparison = components["schemas"]["ComparisonOut"];
-type GemsComparison = components["schemas"]["GemsComparisonOut"];
 type Option = components["schemas"]["OptionOut"];
-type HelperOption = components["schemas"]["HelperOptionOut"];
 type Consequence = components["schemas"]["ConsequenceOut"];
 type Reason = components["schemas"]["ReasonOut"];
 
@@ -34,9 +32,7 @@ function ScoreCell({ delta }: { delta: number | null | undefined }) {
 }
 
 function Consequences({ items, extra }: { items: readonly Consequence[]; extra?: string }) {
-  const keys = uniqueKeys(
-    items.map((item) => `${item.code}-${item.task_id ?? item.resource ?? ""}`),
-  );
+  const keys = uniqueKeys(items.map((item) => `${item.code}-${item.task_id ?? ""}`));
   return (
     <td className={cell}>
       {extra !== undefined && <p className="font-mono text-xs text-mist">{extra}</p>}
@@ -102,34 +98,6 @@ function OptionsTable({ options }: { options: readonly Option[] }) {
   );
 }
 
-function HelpersTable({ options }: { options: readonly HelperOption[] }) {
-  const columns = fr.magic.columns;
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <Head
-          names={[columns.helper, columns.level, columns.cost, columns.score, columns.consequences]}
-        />
-        <tbody>
-          {options.map((option) => (
-            <tr key={`${option.data_id}-${option.to_level}`} className="border-t border-line/60">
-              <td className={`${cell} text-bone`}>{fr.common.unnamed(option.data_id)}</td>
-              <td className={cell}>{fr.dashboard.toLevel(option.to_level)}</td>
-              <td className={`${cell} font-mono text-xs`}>
-                {Object.entries(option.cost)
-                  .map(([resource, amount]) => `${resourceLabel(resource)} ${formatNumber(amount)}`)
-                  .join(", ")}
-              </td>
-              <ScoreCell delta={option.score_delta} />
-              <Consequences items={option.consequences} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 /** One answer of the advisor: its status, then the ranked options and the proof when it is `ok`. */
 function Answer({ answer }: { answer: Comparison }) {
   if (answer.status !== "ok") {
@@ -159,21 +127,6 @@ function Answer({ answer }: { answer: Comparison }) {
   );
 }
 
-function Helpers({ helpers }: { helpers: GemsComparison["helpers"] }) {
-  return (
-    <Section title={fr.magic.helpers}>
-      {helpers.status === "ok" ? (
-        <HelpersTable options={helpers.options} />
-      ) : (
-        <div className="space-y-2">
-          <p className="font-medium text-unknown">{fr.magic.unsupported}</p>
-          <Reasons reasons={helpers.reasons} />
-        </div>
-      )}
-    </Section>
-  );
-}
-
 /** Rank keeping an item or the gems against using them, from the engine's simulated scenarios. */
 export function MagicItems() {
   const { villageId } = useVillage();
@@ -182,7 +135,7 @@ export function MagicItems() {
   const [localError, setLocalError] = useState<string | undefined>();
   const [problem, setProblem] = useState<ApiProblem | undefined>();
   const [itemAnswer, setItemAnswer] = useState<Comparison | undefined>();
-  const [gemsAnswer, setGemsAnswer] = useState<GemsComparison | undefined>();
+  const [gemsAnswer, setGemsAnswer] = useState<Comparison | undefined>();
 
   async function compareItem() {
     setLocalError(undefined);
@@ -268,12 +221,9 @@ export function MagicItems() {
           </Section>
         )}
         {gemsAnswer !== undefined && (
-          <>
-            <Section title={fr.magic.gemsResult}>
-              <Answer answer={gemsAnswer} />
-            </Section>
-            <Helpers helpers={gemsAnswer.helpers} />
-          </>
+          <Section title={fr.magic.gemsResult}>
+            <Answer answer={gemsAnswer} />
+          </Section>
         )}
       </div>
     </>

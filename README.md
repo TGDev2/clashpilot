@@ -2,8 +2,8 @@
 
 Planificateur local d'améliorations pour Clash of Clans : un backend FastAPI (Python 3.13,
 OR-Tools) qui sert aussi l'application React construite, le tout dans un seul processus. Le plan
-tient compte de vos constructeurs, de vos horaires de jeu et de vos ressources, et chaque
-résultat dit d'où vient la donnée (confirmée, estimée ou inconnue).
+tient compte de vos constructeurs et de vos horaires de jeu (pas de vos ressources, que vous
+réunissez vous-même), et chaque résultat dit d'où vient la donnée (confirmée, estimée ou inconnue).
 
 Projet non officiel, sans lien avec Supercell.
 
@@ -59,8 +59,8 @@ Un pack ne doit pas dépasser 5 Mo.
    la page « Changements » montre ce qui a bougé. Si un boost était actif lors de l'export, **Que
    faire maintenant ?** vous le signale (et une potion d'ouvrier décrite par le pack de données
    avance les travaux d'ouvrier en cours) : réimportez votre village une fois le boost terminé.
-3. Complétez la **Saisie manuelle** (ressources en stock, revenu par heure, nombre de
-   constructeurs) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
+3. Complétez la **Saisie manuelle** (nombre de constructeurs, objets magiques, événements du jeu ;
+   le plan ne lit aucune ressource) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
    pas, jamais compté comme zéro.
 4. Renseignez vos horaires dans **Réglages**, puis calculez votre plan dans **Que faire
    maintenant ?**.
@@ -73,9 +73,9 @@ son or et son élixir ne sont pas partagés.
 1. **Reconstruisez le pack de données** avec la commande ci-dessus, à partir d'un jeu de données qui
    contient le dossier `builder`, puis importez-le, activez-le et réimportez votre export. Un pack
    sans objet de la base des ouvriers donne un plan vide pour elle.
-2. Page **Importer**, section « Saisie manuelle » : saisissez le nombre d'« Ouvriers de la base »,
-   l'« Or des ouvriers » et l'« Élixir des ouvriers » (et leurs revenus par heure si vous les
-   connaissez). Sans nombre d'ouvriers saisi, il est estimé d'après les améliorations de bâtiments
+2. Page **Importer**, section « Saisie manuelle » : saisissez le nombre d'« Ouvriers de la base ».
+   L'or des ouvriers et l'élixir des ouvriers ne se saisissent pas : le plan ne lit aucune
+   ressource. Sans nombre d'ouvriers saisi, il est estimé d'après les améliorations de bâtiments
    en cours dans l'export, au moins 1, et marqué « Estimé ». Chaque événement du jeu saisi porte son
    village.
 3. En haut de l'application, dans **Village affiché**, choisissez « Village principal » ou « Base
@@ -86,41 +86,47 @@ son or et son élixir ne sont pas partagés.
 
 Limites :
 
-- les pages Ressources, Scénarios et Objets magiques sont disponibles pour le village principal
+- les pages Scénarios et Objets magiques sont disponibles pour le village principal
   seulement ;
 - les rappels et l'export vers l'agenda (`.ics`) suivent le plan du village principal ;
-- sur le tableau de bord, les stocks et le nombre de constructeurs restent ceux du village
-  principal ; les listes des éléments et des améliorations en cours couvrent les deux villages ;
+- sur le tableau de bord, le nombre de constructeurs reste celui du village principal ; les listes des éléments et des améliorations en cours couvrent les deux villages ;
 - l'accélération de la Tour de l'horloge et l'effet des aides ne sont pas modélisés ;
 - le Contrôle de B.O.B n'est pas relié au village principal : une fois l'ouvrier qu'il lui apporte
   débloqué, comptez-le vous-même dans « Nombre de constructeurs » ;
 - les niveaux payables « en or ou en élixir » des ouvriers sont écartés du pack et signalés.
 
-## Mode « je farme ce qu'il faut » et préférences
+## Ce que ClashPilot ne gère plus : les ressources
 
-Si vous ne voulez pas tenir à jour votre stock ni votre revenu, cochez dans **Réglages**, section
-« Ressources », la case « Je farme ce qu'il faut (pas de stock ni de revenu à saisir) ». Le réglage
-vaut pour le village affiché (Village principal ou Base des ouvriers) : cochez-le pour chaque village
-où vous le voulez.
+Le plan ne suit pas vos ressources : c'est à vous de réunir ce qu'il faut pour chaque amélioration.
 
-- Le plan suppose alors que chaque amélioration est payable au moment voulu : c'est à vous de farmer
-  ce qu'il faut. Le stock et le revenu saisis sont ignorés pour ce village, et la Saisie manuelle
-  n'affiche plus leurs champs (le nombre de constructeurs, les objets magiques et les événements
-  restent à saisir).
-- **Que faire maintenant ?** affiche « À farmer avant {heure} : » avec le total par ressource à
-  réunir avant la fin de votre prochaine session de jeu, puis la liste datée des paiements prévus ;
-  chaque amélioration à lancer indique son coût.
+- Le plan ne retarde plus une amélioration faute de ressources : il ne demande ni stock ni revenu.
+- Les remparts, qui n'ont pas de durée, sortent du plan et ne sont plus recommandés.
+- Il n'y a plus de prévision de stock ni de « à farmer avant », et plus de page Ressources.
+- Les runes sortent du conseiller d'objets magiques, comme le coût des assistants.
+- Les événements et le Pass or ne portent que des durées : aucune réduction de coût.
+- Le coût d'un niveau reste lisible dans la fiche d'un niveau (Données de jeu), et « Que faire maintenant ? » n'affiche aucun coût.
 
-Limite : les paiements d'un même instant ne peuvent pas dépasser le plafond des réserves du village
-(la capacité de stockage calculée d'après l'export). On ne peut pas farmer plus que ce qu'on peut
-stocker : une amélioration plus chère que ce plafond n'est pas planifiée.
+## Préférences enregistrées
 
-**Préférences enregistrées.** Le mode de ressources et les choix de la page **Stratégie**
-(stratégie, composition, options de l'Hôtel de Ville) sont enregistrés comme préférences du village
-affiché, sur le serveur : le bouton de calcul de la page Stratégie les enregistre avant de calculer.
-Chaque nouveau plan les reprend ensuite, y compris celui du bouton « Calculer mon plan » de Que
-faire maintenant ?. Sans préférence enregistrée, tout se calcule comme avant (stock et revenu
-suivis).
+Les choix de la page **Stratégie** (stratégie, composition, options de l'Hôtel de Ville) sont
+enregistrés comme préférences du village affiché, sur le serveur : le bouton de calcul de la page
+Stratégie les enregistre avant de calculer. Chaque nouveau plan les reprend ensuite, y compris
+celui du bouton « Calculer mon plan » de Que faire maintenant ?. Sans préférence enregistrée, tout
+se calcule comme avant.
+
+## Mise à jour de la base et copie de sauvegarde
+
+Une mise à jour qui supprime des données de l'ancienne gestion des ressources (historique des
+stocks saisis, revenus, mode de farm) copie d'abord la base : au premier démarrage sur une base
+déjà utilisée, le fichier `clashpilot.before-0012_drop_resources.db` (modèle
+`clashpilot.before-0012_*.db`) apparaît dans le dossier de données (`data/`, ou
+`CLASHPILOT_DATA_DIR`). La copie n'est faite qu'une fois et n'est jamais écrasée.
+
+Pour restaurer la base à la main : arrêtez ClashPilot, puis dans le dossier de données copiez
+`clashpilot.before-0012_drop_resources.db` en `clashpilot.db` (remplacez le fichier, et supprimez
+les fichiers `clashpilot.db-wal` et `clashpilot.db-shm` s'ils existent). Relancez ensuite une
+version de ClashPilot d'avant cette mise à jour : la version actuelle migrerait de nouveau la base
+restaurée.
 
 ## Date d'Hôtel de Ville et chemin critique
 
@@ -150,10 +156,9 @@ recommande aucune option, et rien n'est enregistré.
 
 **Les limites.**
 
-- La date d'une chaîne est calculée sans la capacité des files ni les ressources : elle suppose un
-  ouvrier libre et un stock suffisant à chaque étape. La capacité n'intervient que dans la borne de
-  travail de chaque file, et les ressources dans aucune des deux : la date réelle peut être plus
-  tardive.
+- La date d'une chaîne est calculée sans la capacité des files ni les ressources (que vous réunissez
+  vous-même) : elle suppose un ouvrier libre à chaque étape. La capacité n'intervient que dans la
+  borne de travail de chaque file : la date réelle peut être plus tardive.
 - La marge est calculée sans les horaires de jeu.
 - Toutes ces dates sont des estimations, qui changent avec votre export, votre saisie manuelle et
   vos horaires. La comparaison de la page `/hdv` repose sur des plans simulés, établis sur le dernier
@@ -191,8 +196,8 @@ chaque fin d'amélioration devient un événement avec une alarme.
 
 La synchronisation avec l'API officielle de Clash of Clans est facultative et limitée :
 
-- elle ne lit que les niveaux des troupes, des héros, des sorts et de l'équipement ; les bâtiments,
-  les ressources et les améliorations en cours viennent de l'export et de la saisie manuelle ;
+- elle ne lit que les niveaux des troupes, des héros, des sorts et de l'équipement ; les bâtiments
+  et les améliorations en cours viennent de l'export, le nombre de constructeurs de la saisie manuelle ;
 - elle exige un jeton, lu uniquement dans la variable d'environnement `CLASHPILOT_COC_TOKEN` (il
   n'est jamais saisi dans l'interface ni enregistré) ; l'API officielle limite aussi le jeton à
   certaines adresses IP ;

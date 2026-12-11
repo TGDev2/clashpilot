@@ -8,8 +8,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from clashpilot.planning.model import Assignment, FrozenJob, Modifier, Plan, Policy, Proof
-from clashpilot.planning.model import ResourceModel as Resources
-from clashpilot.planning.simulate import SCALE, effective_duration, simulate
+from clashpilot.planning.simulate import effective_duration, simulate
 from support.problems import DAY, HOUR, NOW, make_calendar, make_problem, make_task
 
 
@@ -36,37 +35,19 @@ def random_runs(draw: st.DrawFn) -> tuple[Any, Plan]:
     for index in range(count):
         lane = draw(st.sampled_from(["builder", "lab"]))
         duration = draw(st.integers(min_value=1, max_value=6 * HOUR))
-        cost = {draw(st.sampled_from(["gold", "elixir"])): draw(st.integers(0, 30_000))}
-        task = make_task(f"{index + 1}:0:2", lane=lane, duration_s=duration, cost=cost)
+        task = make_task(f"{index + 1}:0:2", lane=lane, duration_s=duration)
         tasks.append(task)
         if draw(st.booleans()):
             start = NOW + draw(st.integers(min_value=-HOUR, max_value=2 * DAY))
             slot = draw(st.integers(min_value=0, max_value=2))
             assignments.append(at(task.id, start, duration, lane, slot))
-    resources = Resources(
-        initial={"gold": draw(st.integers(0, 40_000)), "elixir": draw(st.integers(0, 40_000))},
-        cap={"gold": draw(st.integers(0, 30_000)), "elixir": draw(st.integers(0, 30_000))},
-        income_per_hour={"gold": draw(st.integers(0, 9_999)), "elixir": draw(st.integers(0, 99))},
-    )
     problem = make_problem(
         tasks=tuple(tasks),
-        resources=resources,
         horizon_end=NOW + 3 * DAY,
         calendar=make_calendar(sleep=[(NOW + 14 * HOUR, NOW + 22 * HOUR)]),
         policy=Policy(mode="tolerance", tolerance_s=HOUR, max_logins_per_day=2),
     )
     return problem, plan_of(*assignments)
-
-
-@settings(max_examples=50, deadline=None)
-@given(random_runs())
-def test_a_stock_never_goes_above_its_cap_nor_below_zero(run: tuple[Any, Plan]) -> None:
-    problem, plan = run
-    result = simulate(problem, plan)
-    for _, stocks in result.stock_timeline:
-        for name, cap in problem.resources.cap.items():
-            assert 0 <= stocks[name] <= cap * SCALE
-            assert isinstance(stocks[name], int)
 
 
 @settings(max_examples=50, deadline=None)
@@ -96,7 +77,7 @@ def test_an_end_that_disagrees_with_the_effective_duration_is_refused() -> None:
 
 def test_the_end_follows_the_modifiers_of_the_start() -> None:
     task = make_task("1:0:2", duration_s=HOUR)
-    bonus = Modifier(start=NOW, end=NOW + DAY, lane="builder", duration_pct=80, cost_pct=100)
+    bonus = Modifier(start=NOW, end=NOW + DAY, lane="builder", duration_pct=80)
     problem = make_problem(tasks=(task,), modifiers=(bonus,))
     assert effective_duration(problem, task, NOW) == 2880
     assert simulate(problem, plan_of(at(task.id, NOW, 2880))).valid
@@ -173,37 +154,7 @@ def test_starts_chained_within_the_merge_delay_are_one_login() -> None:
     assert result.metrics.logins == 1
 
 
-# --------------------------------------------------------------------------- resources and metrics
-
-
-def test_spill_and_income_are_counted_over_the_horizon_only() -> None:
-    task = make_task("1:0:2", cost={"gold": 10})
-    problem = make_problem(
-        tasks=(task,),
-        horizon_end=NOW + HOUR,
-        resources=Resources(
-            initial={"gold": 0}, cap={"gold": 1000}, income_per_hour={"gold": 3600}
-        ),
-    )
-    # The task starts after the horizon: the stock keeps growing until then, but is not counted.
-    result = simulate(problem, plan_of(at(task.id, NOW + 2 * HOUR, HOUR)))
-    assert result.valid
-    assert result.metrics.spill["gold"] == 2600
-    assert result.metrics.income["gold"] == 3600
-    times = [t for t, _ in result.stock_timeline]
-    assert times == [NOW, NOW + HOUR, NOW + 2 * HOUR]
-    assert result.stock_timeline[-1][1]["gold"] == (1000 - 10) * SCALE
-
-
-def test_a_resource_without_cap_is_unlimited() -> None:
-    problem = make_problem(
-        tasks=(),
-        horizon_end=NOW + HOUR,
-        resources=Resources(initial={"gems": 5}, cap={}, income_per_hour={"gems": 1}),
-    )
-    result = simulate(problem, plan_of())
-    assert result.stock_timeline[-1][1]["gems"] == 5 * SCALE + HOUR
-    assert result.metrics.spill["gems"] == 0
+# --------------------------------------------------------------------------- metrics
 
 
 def test_metrics_describe_the_plan() -> None:

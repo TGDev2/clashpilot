@@ -383,9 +383,7 @@ def test_durations_follow_effective_duration_at_the_start_instant() -> None:
     from clashpilot.planning.model import Modifier
 
     start = n()
-    modifier = Modifier(
-        start=start, end=start + 6 * HOUR, lane="builder", duration_pct=50, cost_pct=100
-    )
+    modifier = Modifier(start=start, end=start + 6 * HOUR, lane="builder", duration_pct=50)
     result = critical_path(problem(modifiers=(modifier,)))
     # H1 [N, N+5 h), H2 starts at N+5 h inside the window [N+5 h, N+10 h), H3 starts at N+10 h
     # outside it [N+10 h, N+20 h).

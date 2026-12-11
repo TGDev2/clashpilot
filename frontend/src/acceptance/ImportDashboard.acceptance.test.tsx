@@ -9,12 +9,9 @@
  *   village", a section `#packs` (heading "Données de jeu", one `input[type=file]`), a section
  *   `#saisie` (manual form), a button "Synchroniser avec l'API officielle" and a section whose
  *   heading is "Changements". Errors are shown in `role="alert"` regions.
- * - Dashboard (`/`): every item, resource and running upgrade is an `li`, `tr`, `article` or an
- *   element with role `row`/`listitem`. Resources are labelled Or, Élixir, Élixir noir, Gemmes,
- *   Minerai brillant, Minerai luisant, Minerai étoilé.
- * - Manual form labels: "Or" (value), "Statut Or", "Revenu par heure en bas Or", "Revenu par
- *   heure attendu Or", "Revenu par heure haut Or" (same for the other resources), "Nombre de
- *   constructeurs", "Nom de l'objet" and "Quantité" (one row, more with "Ajouter un objet"),
+ * - Dashboard (`/`): every item and running upgrade is an `li`, `tr`, `article` or an
+ *   element with role `row`/`listitem`.
+ * - Manual form labels: "Nombre de constructeurs", "Nom de l'objet" and "Quantité" (one row, more with "Ajouter un objet"),
  *   submit button "Enregistrer la saisie". A blank field is an absent value, never 0.
  * - The current village is kept by the app (URL or localStorage): the tests import through the
  *   page, then move to other pages with the navigation.
@@ -110,22 +107,6 @@ function prov(value: number | null, status: Status, source = "export", asOf: num
   return { value, status, source, as_of: asOf };
 }
 
-const RESOURCE_KEYS = [
-  "gold",
-  "elixir",
-  "dark_elixir",
-  "gems",
-  "shiny_ore",
-  "glowy_ore",
-  "starry_ore",
-] as const;
-
-function unknownResources() {
-  return Object.fromEntries(
-    RESOURCE_KEYS.map((key) => [key, prov(null, "unknown", "manual", null)]),
-  );
-}
-
 function item(
   dataId: number,
   name: string | null,
@@ -171,7 +152,6 @@ function villageState(overrides: Record<string, unknown> = {}) {
     unknown_ids: [],
     unknown_sections: [],
     warnings: [],
-    resources: unknownResources(),
     builders: prov(null, "unknown", "model", null),
     ...overrides,
   };
@@ -321,12 +301,8 @@ function villageHandlers(state: unknown): Handler {
 function emptyManual() {
   return {
     village_id: TAG,
-    resources: {},
     builders_total: null,
     magic_items: {},
-    gold_pass: {},
-    farm_rate: {},
-    storage_override: {},
     events: [],
     source: "manual",
     updated_at: null,
@@ -469,12 +445,6 @@ const DASHBOARD_STATE = villageState({
     job(101, "Canon d'essai", NOW + 2 * DAY + 3 * HOUR + 15 * MINUTE, 6),
     job(105, "Laboratoire d'essai", NOW + DAY + 5 * HOUR + 7 * MINUTE, 5),
   ],
-  resources: {
-    ...unknownResources(),
-    gold: prov(1234567, "confirmed", "manual"),
-    elixir: prov(89012, "estimated", "manual"),
-    dark_elixir: prov(null, "unknown", "manual", null),
-  },
 });
 
 async function openDashboard(packs: unknown[], state: unknown = DASHBOARD_STATE) {
@@ -493,7 +463,7 @@ async function openDashboard(packs: unknown[], state: unknown = DASHBOARD_STATE)
 }
 
 describe("dashboard", () => {
-  it("gives each item and resource a badge from its provenance status", async () => {
+  it("gives each item a badge from its provenance status", async () => {
     await openDashboard([PACK_B]);
 
     const canon = rowsLabelled("Canon d'essai");
@@ -502,27 +472,11 @@ describe("dashboard", () => {
     expect(tower.some((r) => /Estimé/.test(r.textContent ?? ""))).toBe(true);
     const trap = rowsLabelled("Piège d'essai");
     expect(trap.some((r) => /Inconnu/.test(r.textContent ?? ""))).toBe(true);
-
-    const [gold] = rowsLabelled("Or");
-    const [elixir] = rowsLabelled("Élixir");
-    expect(gold?.textContent).toMatch(/Confirmé/);
-    expect(compact(gold?.textContent ?? "")).toContain("1234567");
-    expect(elixir?.textContent).toMatch(/Estimé/);
-    expect(compact(elixir?.textContent ?? "")).toContain("89012");
   });
 
-  it("shows Inconnu and never 0 for an unknown resource or level", async () => {
+  it("shows Inconnu and never 0 for an unknown level", async () => {
     await openDashboard([PACK_B]);
 
-    for (const label of ["Élixir noir", "Gemmes", "Minerai brillant", "Minerai luisant"]) {
-      const rows = rowsLabelled(label);
-      expect(rows.length, `row of ${label}`).toBeGreaterThan(0);
-      for (const row of rows) {
-        expect(row.textContent).toMatch(/Inconnu/);
-        expect(row.textContent).not.toMatch(/Confirmé|Estimé/);
-        expect(hasBareZero(row.textContent)).toBe(false);
-      }
-    }
     for (const row of rowsLabelled("Piège d'essai")) {
       expect(hasBareZero(row.textContent)).toBe(false);
     }
@@ -697,15 +651,8 @@ describe("game data section", () => {
 
 const MANUAL_RESPONSE = {
   village_id: TAG,
-  resources: {
-    gold: { value: 9999, status: "estimated", as_of: ASOF, source: "manual" },
-    gems: { value: 41, status: "confirmed", as_of: ASOF, source: "manual" },
-  },
   builders_total: 6,
-  magic_items: { builder_potion: 3, research_potion: 1 },
-  gold_pass: {},
-  farm_rate: { gold: { low: 100, expected: 200, high: 300 } },
-  storage_override: {},
+  magic_items: { builder_potion: 3, research_potion: 9999 },
   events: [],
   source: "manual",
   updated_at: ASOF,
@@ -746,21 +693,13 @@ describe("manual input form", () => {
     goTo("/importer");
     render(<App />);
     await importVillage(user);
-    await within(saisie()).findByLabelText("Or");
+    await within(saisie()).findByLabelText("Nombre de constructeurs");
 
-    expect((within(saisie()).getByLabelText("Or") as HTMLInputElement).value).toBe("");
     expect(
       (within(saisie()).getByLabelText("Nombre de constructeurs") as HTMLInputElement).value,
     ).toBe("");
 
-    await typeInto(user, "Or", "5000");
-    await user.selectOptions(within(saisie()).getByLabelText("Statut Or"), "Estimé");
-    await typeInto(user, "Gemmes", "40");
-    await user.selectOptions(within(saisie()).getByLabelText("Statut Gemmes"), "Confirmé");
     await typeInto(user, "Nombre de constructeurs", "6");
-    await typeInto(user, "Revenu par heure en bas Or", "100");
-    await typeInto(user, "Revenu par heure attendu Or", "200");
-    await typeInto(user, "Revenu par heure haut Or", "300");
     await typeInto(user, "Nom de l'objet", "builder_potion");
     await typeInto(user, "Quantité", "3");
     await user.click(within(saisie()).getByRole("button", { name: "Ajouter un objet" }));
@@ -771,17 +710,9 @@ describe("manual input form", () => {
     await waitFor(() => expect(callsTo("PUT", `/api/villages/${TAG}/manual`)).toHaveLength(1));
     const body = JSON.parse(callsTo("PUT", `/api/villages/${TAG}/manual`)[0]?.body ?? "null");
     expect(body).toMatchObject({
-      resources: {
-        gold: { value: 5000, status: "estimated", as_of: NOW },
-        gems: { value: 40, status: "confirmed", as_of: NOW },
-      },
       builders_total: 6,
-      farm_rate: { gold: { low: 100, expected: 200, high: 300 } },
       magic_items: { builder_potion: 3, research_potion: 1 },
     });
-    // A blank field is an absent value: no resource is sent as 0.
-    expect(Object.keys(body.resources).sort()).toEqual(["gems", "gold"]);
-    expect(Object.keys(body.farm_rate ?? {})).toEqual(["gold"]);
 
     await waitFor(() => expect(compact(saisie().textContent)).toContain("9999"));
     expect(saisie().textContent).toMatch(/10[/.-]11[/.-]2026|2026-11-10|10 novembre 2026/);

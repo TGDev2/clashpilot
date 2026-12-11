@@ -4,7 +4,7 @@ import { ProofLabel } from "../../components/ProofLabel";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import { Section } from "../../components/ui";
 import { fr } from "../../i18n/fr";
-import { formatDuration, formatInZone, formatNumber, resourceLabel } from "../../lib/format";
+import { formatDuration, formatInZone, formatNumber } from "../../lib/format";
 
 type Compare = components["schemas"]["CompareOut"];
 type Figures =
@@ -42,17 +42,6 @@ function FigureCells({ figures, timezone }: { figures: Figures; timezone: string
       </Figure>
       <Figure value={figures.finished_count}>
         {(count) => <span className="font-mono">{formatNumber(count)}</span>}
-      </Figure>
-      <Figure value={figures.remaining_cost}>
-        {(cost) => (
-          <ul className="font-mono text-xs">
-            {Object.entries(cost).map(([resource, amount]) => (
-              <li key={resource}>
-                {resourceLabel(resource)} {formatNumber(amount)}
-              </li>
-            ))}
-          </ul>
-        )}
       </Figure>
       <Figure value={figures.value_gained}>
         {(value) => <span className="font-mono">{formatNumber(value)}</span>}

@@ -6,7 +6,6 @@ import {
   api,
   baseParams,
   type CriticalAlertOut,
-  type FarmTargetsOut,
   type PlanOut,
   planBody,
   type RecommendationsOut,
@@ -21,7 +20,7 @@ import { ActionControls } from "../components/replan/ActionControls";
 import { ConsequenceMessages } from "../components/replan/ChangesPanel";
 import { Banner, Button, PageTitle, ProblemAlert, Section, Tag } from "../components/ui";
 import { fr } from "../i18n/fr";
-import { formatCost, formatDuration, formatInZone, laneSubject } from "../lib/format";
+import { formatDuration, formatInZone, laneSubject } from "../lib/format";
 import { uniqueKeys } from "../lib/keys";
 import { heroesReservedUntil } from "../lib/wars";
 import { useLabels, useVillage } from "../state/village";
@@ -106,8 +105,6 @@ function ActionCard({
   const waiting = action.action === "wait";
   const overdue = action.action === "overdue";
   const level = action.reliability.level;
-  // Only a plan farmed on demand prices its starts.
-  const cost = formatCost(action.cost ?? {});
   return (
     <article className="space-y-3 rounded-lg border border-line/70 bg-ink p-4">
       <header className="space-y-1">
@@ -127,11 +124,6 @@ function ActionCard({
             </>
           )}{" "}
         </p>{" "}
-        {!waiting && cost !== "" && (
-          <p className="text-sm text-bone">
-            {fr.now.cost} <span className="font-mono tabular-nums">{cost}</span>
-          </p>
-        )}{" "}
         <ActionTags action={action} ownUnit={ownUnit} />
       </header>{" "}
       <Messages title={fr.now.why} items={action.why.reasons} />{" "}
@@ -146,39 +138,6 @@ function ActionCard({
       </div>
       {controls}
     </article>
-  );
-}
-
-/**
- * What to farm before the session ends, for a plan farmed on demand: the totals by resource, then
- * each planned payment with its time.
- */
-function FarmTargets({ targets, timezone }: { targets: FarmTargetsOut; timezone: string }) {
-  const totals = formatCost(targets.totals);
-  const keys = uniqueKeys(targets.payments.map((payment) => `${payment.task_id}-${payment.at}`));
-  return (
-    <Section title={fr.now.farmTitle}>
-      <p className="text-bone">
-        <strong>{fr.now.farmBefore(formatInZone(targets.session_end, timezone))}</strong>{" "}
-        <span className="font-mono tabular-nums">
-          {totals === "" ? fr.now.farmNothing : totals}
-        </span>
-      </p>{" "}
-      {targets.payments.length > 0 && (
-        <div>
-          <h3 className="text-xs font-medium tracking-wide text-mist uppercase">
-            {fr.now.farmPayments}
-          </h3>{" "}
-          <ul className="mt-1 space-y-1 text-sm break-words">
-            {targets.payments.map((payment, index) => (
-              <li key={keys[index]}>
-                {`${formatInZone(payment.at, timezone)} – ${payment.name} : ${formatCost(payment.cost)}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </Section>
   );
 }
 
@@ -343,9 +302,6 @@ export function NowPage() {
           <p className="rounded-lg border border-estimated/60 bg-estimated/10 p-3 text-sm">
             {fr.now.heroesReserved(formatInZone(reservedUntil, answer.timezone))}
           </p>
-        )}
-        {answer?.farm_targets != null && (
-          <FarmTargets targets={answer.farm_targets} timezone={answer.timezone} />
         )}
         {answer !== undefined && (
           <Section title={fr.now.actions}>

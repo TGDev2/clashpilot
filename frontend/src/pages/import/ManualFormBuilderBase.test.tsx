@@ -1,6 +1,5 @@
 // PUT /manual replaces the whole typed-in state: saving the home form must send back the builder
-// base inputs it does not show (builder count, builder resources and rates, the village of each
-// event).
+// base inputs (builder count, the village of each event).
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ManualForm } from "./ManualForm";
@@ -12,22 +11,14 @@ const HOME_EVENT = {
   end: NOW + 86_400,
   lane: "builder",
   duration_pct: 80,
-  cost_pct: 100,
   base: "home",
 };
 const BUILDER_EVENT = { ...HOME_EVENT, label: "Fête des artisans", lane: "lab", base: "builder" };
 const SAVED = {
   village_id: "P2Y8QQ0",
-  resources: {
-    gold: { value: 1000, status: "confirmed", as_of: NOW, source: "manual" },
-    builder_gold: { value: 700, status: "estimated", as_of: NOW, source: "manual" },
-  },
   builders_total: 5,
   builder_base_builders: 3,
   magic_items: {},
-  gold_pass: {},
-  farm_rate: { builder_elixir: { low: 1, expected: 2, high: 3 } },
-  storage_override: {},
   events: [HOME_EVENT, BUILDER_EVENT],
   source: "manual",
   updated_at: NOW,
@@ -54,10 +45,4 @@ it("keeps the builder base inputs when the manual form is saved", async () => {
 
   expect(putBody?.builder_base_builders).toBe(3);
   expect(putBody?.events).toEqual([HOME_EVENT, BUILDER_EVENT]);
-  expect(putBody?.resources).toMatchObject({
-    gold: { value: 1000, status: "confirmed" },
-    builder_gold: { value: 700, status: "estimated", as_of: NOW },
-  });
-  expect(putBody?.resources).not.toHaveProperty("builder_gold.source");
-  expect(putBody?.farm_rate).toEqual({ builder_elixir: { low: 1, expected: 2, high: 3 } });
 });

@@ -28,13 +28,10 @@ async function latestPlan(request: APIRequestContext): Promise<Plan> {
   return (await response.json()) as Plan;
 }
 
-/** The export and the manual input of the fixtures, dated a minute ago. */
+/** The export of the fixtures dated a minute ago, and their manual input. */
 function datedFixtures() {
   const now = Math.floor(Date.now() / 1000);
-  const manual = fixture("manual.json") as { resources: Record<string, { as_of: number }> };
-  for (const resource of Object.values(manual.resources)) {
-    resource.as_of = now - 60;
-  }
+  const manual = fixture("manual.json") as { builders_total: number };
   return { exportText: JSON.stringify({ ...fixture("export.json"), timestamp: now - 60 }), manual };
 }
 

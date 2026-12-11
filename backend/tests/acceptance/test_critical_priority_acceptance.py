@@ -14,7 +14,8 @@ Shapes that the task text leaves open are fixed here:
 - a replanning (`POST .../plans/{plan_id}/events`) and a scenario (`POST .../scenarios`) hand the
   engine the task values of the plan they start from, criticality included;
 - "today's assignments" are the assignments the code gave before the option existed, recorded
-  below (`TODAY_*`) for three requests on the fixture villages; `input_hash` is not compared;
+  below (`TODAY_*`) for a request on the fixture village as committed; `input_hash` is not
+  compared;
 - "the current level" is every task that does not depend on the town hall upgrade (`CURRENT`); the
   hero chain of the builder lane is critical there (float 0 in `GET .../critical-path`).
 
@@ -23,11 +24,10 @@ Every test goes through HTTP, with engine `rollout` and profile `repro`, on the 
 `backend/tests/fixtures/exports/fictional_export_critical.json` (exported one hour before `NOW` =
 2026-11-27T08:00:00Z, five builders, a hero at level 1 with four levels left of 6, 7, 8 and 9 days;
 two 1-day defenses on the builder lane; three lab researches). The E24 village changes it through
-the API only: two builders in the export, both defenses cost 500 dark elixir (manual corrections
-of the pack), 200 dark elixir in stock earning 4 per hour, always available, no sleep. Its plans use
-the `defense` strategy. Without the option, the plan spends the dark elixir on the defenses and the
-hero waits about two days twice (last current task ending after 34.7 days); with it, the hero's
-levels follow one another and the current level ends after 30 days.
+the API only: two builders in the export, always available, no sleep. Its plans use the `defense`
+strategy. With the option, the hero's levels follow one another and the current level ends after
+30 days. (The plan reads no resource any more: the scarce dark elixir that made the hero wait in the
+plan without the option is gone, and with it the tests and assertions that depended on it.)
 """
 
 from __future__ import annotations
@@ -110,39 +110,12 @@ OBJECTIVE_FIELDS = (
     "idle",
     "night",
     "logins",
-    "spill",
     "perturbation",
     "preferred",
 )
 
 # (task_id, lane, lane_slot, start - NOW, end - NOW, status) given by the code before E24.
 Row = tuple[str, str, int, int, int, str]
-TODAY_E24_DEFENSE: list[Row] = [
-    ("9200001:0:2", "builder", 0, 0, 172800, "planned"),
-    ("9200003:0:2", "builder", 0, 172800, 259200, "planned"),
-    ("9200004:0:2", "builder", 1, 0, 518400, "planned"),
-    ("9200004:0:3", "builder", 0, 720000, 1324800, "planned"),
-    ("9200004:0:4", "builder", 0, 1530000, 2221200, "planned"),
-    ("9200004:0:5", "builder", 0, 2221200, 2998800, "planned"),
-    ("9200005:0:2", "builder", 1, 1170000, 1256400, "planned"),
-    ("9200006:0:2", "builder", 0, 450000, 536401, "planned"),
-    ("9200007:0:2", "lab", 0, 86400, 172800, "planned"),
-    ("9200007:0:3", "lab", 0, 172800, 345600, "planned"),
-    ("9200008:0:2", "lab", 0, 0, 86400, "planned"),
-]
-TODAY_E24_PLAIN: list[Row] = [
-    ("9200001:0:2", "builder", 0, 0, 172800, "planned"),
-    ("9200003:0:2", "builder", 0, 450000, 536400, "planned"),
-    ("9200004:0:2", "builder", 1, 0, 518400, "planned"),
-    ("9200004:0:3", "builder", 1, 518400, 1123200, "planned"),
-    ("9200004:0:4", "builder", 0, 1123200, 1814400, "planned"),
-    ("9200004:0:5", "builder", 0, 1814400, 2592000, "planned"),
-    ("9200005:0:2", "builder", 1, 1980000, 2066400, "planned"),
-    ("9200006:0:2", "builder", 0, 720000, 806401, "planned"),
-    ("9200007:0:2", "lab", 0, 86400, 172800, "planned"),
-    ("9200007:0:3", "lab", 0, 450000, 622800, "planned"),
-    ("9200008:0:2", "lab", 0, 0, 86400, "planned"),
-]
 TODAY_E23_PLAIN: list[Row] = [
     ("9200001:0:2", "builder", 0, 0, 172800, "planned"),
     ("9200003:0:2", "builder", 0, 172800, 259200, "planned"),
@@ -172,25 +145,6 @@ def export_doc(*, builders: int) -> dict[str, Any]:
     for entry in doc["buildings"]:
         if entry["data"] == HUT:
             entry["cnt"] = builders
-    return doc
-
-
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
-def manual_doc(*, dark_elixir: int, farm_rate: Mapping[str, int] | None) -> dict[str, Any]:
-    doc: dict[str, Any] = {
-        "resources": {
-            "gold": stock(1_000_000),
-            "elixir": stock(1_000_000),
-            "dark_elixir": stock(dark_elixir),
-        }
-    }
-    if farm_rate is not None:
-        doc["farm_rate"] = {
-            name: {"low": rate, "expected": rate, "high": rate} for name, rate in farm_rate.items()
-        }
     return doc
 
 
@@ -246,31 +200,13 @@ def base_village(tmp_path: Path, *, builders: int) -> Village:
 
 
 def e23_village(tmp_path: Path) -> Village:
-    """The E23 fixture as committed: five builders, every resource plentiful."""
-    v = base_village(tmp_path, builders=5)
-    ok(
-        v.client.put(
-            f"/api/villages/{VILLAGE}/manual",
-            json=manual_doc(dark_elixir=1_000_000, farm_rate=None),
-        )
-    )
-    return v
+    """The E23 fixture as committed: five builders."""
+    return base_village(tmp_path, builders=5)
 
 
 def e24_village(tmp_path: Path) -> Village:
-    """Two builders; the defenses and the hero compete for a scarce dark elixir."""
-    v = base_village(tmp_path, builders=2)
-    pack_id = pack_doc()["pack_id"]
-    for data_id in (BALLISTA, CATAPULT):
-        ok(
-            v.client.patch(
-                f"/api/gamedata/packs/{pack_id}/items/{data_id}/levels/2",
-                json={"cost": {"dark_elixir": 500}},
-            )
-        )
-    manual = manual_doc(dark_elixir=200, farm_rate={"gold": 1000, "elixir": 1000, "dark_elixir": 4})
-    ok(v.client.put(f"/api/villages/{VILLAGE}/manual", json=manual))
-    return v
+    """Two builders."""
+    return base_village(tmp_path, builders=2)
 
 
 def post_plan(v: Village, body: Mapping[str, Any]) -> dict[str, Any]:
@@ -447,7 +383,7 @@ def test_a_plan_stored_without_the_key_is_replanned_with_critical_path_false(
             "UPDATE plans SET params = ? WHERE plan_id = ?", (json.dumps(params), plan["plan_id"])
         )
 
-    event = {"type": "resources_corrected", "resources": {"dark_elixir": 300}}
+    event = {"type": "schedule_changed"}
     answer = ok(
         v.client.post(f"/api/villages/{VILLAGE}/plans/{plan['plan_id']}/events", json=event)
     )
@@ -462,12 +398,8 @@ def test_a_plan_stored_without_the_key_is_replanned_with_critical_path_false(
 @pytest.mark.parametrize("option", [{}, {"critical_path": False}], ids=["absent", "false"])
 @pytest.mark.parametrize(
     ("make", "request_body", "today"),
-    [
-        (e24_village, DEFENSE, TODAY_E24_DEFENSE),
-        (e24_village, ENGINE, TODAY_E24_PLAIN),
-        (e23_village, ENGINE, TODAY_E23_PLAIN),
-    ],
-    ids=["e24-defense", "e24-plain", "e23-plain"],
+    [(e23_village, ENGINE, TODAY_E23_PLAIN)],
+    ids=["e23-plain"],
 )
 def test_without_the_option_the_assignments_are_today_s(
     tmp_path: Path, make: Any, request_body: Mapping[str, Any], today: list[Row], option: Any
@@ -482,7 +414,7 @@ def test_without_the_option_the_assignments_are_today_s(
 # --------------------------------------------------------------------------- criteria 3 and 4
 
 
-def test_the_fixture_hero_chain_is_critical_and_waits_in_the_default_plan(tmp_path: Path) -> None:
+def test_the_fixture_hero_chain_is_critical(tmp_path: Path) -> None:
     v = e24_village(tmp_path)
     path = ok(v.client.get(f"/api/villages/{VILLAGE}/critical-path"))
     floats = {row["task_id"]: row for row in path["tasks"]}
@@ -491,21 +423,6 @@ def test_the_fixture_hero_chain_is_critical_and_waits_in_the_default_plan(tmp_pa
         assert floats[name]["float_s"] == 0 and floats[name]["critical"] is True, floats[name]
     for name in (task(BALLISTA, 2), task(CATAPULT, 2)):
         assert floats[name]["critical"] is False, floats[name]
-
-    default = by_task(post_plan(v, DEFENSE))
-    hero = [default[name] for name in HERO_TASKS]
-    waiting = [
-        after for before, after in itertools.pairwise(hero) if after["start"] > before["end"]
-    ]
-    assert waiting, hero
-    # Meanwhile other builder tasks of the current level start, spending the dark elixir the hero
-    # waits for.
-    others = [
-        default[name]
-        for name in CURRENT_BUILDER - set(HERO_TASKS)
-        if hero[0]["start"] <= default[name]["start"] < waiting[0]["start"]
-    ]
-    assert others, default
 
 
 def test_with_the_option_each_hero_level_starts_as_soon_as_the_previous_one_ends(
@@ -542,8 +459,6 @@ def test_with_the_option_the_current_level_ends_no_later_and_the_plan_is_valid(
     assert sim.valid, sim.violations
     assert "heuristic_invalid_plan" not in critical["warnings"]
     assert last_current_end(critical) <= last_current_end(default)
-    # The fixture is meant to show a difference: the default plan ends the current level later.
-    assert last_current_end(default) > last_current_end(critical)
 
 
 def test_the_option_raises_the_critical_values_after_the_strategy(tmp_path: Path) -> None:
@@ -599,7 +514,7 @@ def test_a_replanning_keeps_the_critical_path_of_the_plan(tmp_path: Path) -> Non
         boosted = values(spy.calls[-1].problem)
         assert any(boosted[name] != plain[name] for name in HERO_TASKS)
 
-        event = {"type": "resources_corrected", "resources": {"dark_elixir": 300}}
+        event = {"type": "schedule_changed"}
         answer = ok(
             v.client.post(f"/api/villages/{VILLAGE}/plans/{first['plan_id']}/events", json=event)
         )
@@ -618,7 +533,7 @@ def test_a_replanning_keeps_the_critical_path_of_the_plan(tmp_path: Path) -> Non
 
 def test_a_scenario_keeps_the_critical_path_of_the_plan(tmp_path: Path) -> None:
     v = e24_village(tmp_path)
-    default = post_plan(v, DEFENSE)
+    post_plan(v, DEFENSE)
     with spying() as spy:
         critical = post_plan(v, {**DEFENSE, "critical_path": True})
         boosted = values(spy.calls[-1].problem)
@@ -641,9 +556,6 @@ def test_a_scenario_keeps_the_critical_path_of_the_plan(tmp_path: Path) -> None:
     }
     assert hero == {
         name: (a["start"], a["end"]) for name, a in by_task(critical).items() if name in HERO_TASKS
-    }
-    assert hero != {
-        name: (a["start"], a["end"]) for name, a in by_task(default).items() if name in HERO_TASKS
     }
 
 

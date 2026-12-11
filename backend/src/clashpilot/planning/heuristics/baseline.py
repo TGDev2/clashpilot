@@ -5,12 +5,12 @@ each candidate:
 
 1. At a decision point `t` where the player can act, scan the pending tasks by decreasing
    `value / max(1, duration_s)` (ties by id). Start the first one that is ready (prerequisites done,
-   a free slot on its lane, affordable) and whose start at `t` breaks no rule of the policy
+   a free slot on its lane) and whose start at `t` breaks no rule of the policy
    (end in sleep under `strict`, wait after the end under `tolerance`, daily login limit). Repeat
    at the same instant while a task can start.
 2. When nothing can start, advance to the next decision point: a lane slot released, the end of an
-   extra frozen job, the next instant where the player can act again, the instant a task becomes
-   affordable, a modifier bound, or the next local day when logins are limited. Every wait lands
+   extra frozen job, the next instant where the player can act again, a modifier bound, the end
+   of a hero window, or the next local day when logins are limited. Every wait lands
    strictly later; planning stops when no point remains before `horizon_end`.
 
 The state mirrors the rules of `clashpilot.planning.simulate`, which stays the only judge: the plan
@@ -21,21 +21,14 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from clashpilot.planning.model import Assignment, Decision, Plan, Problem, Proof, Task
 from clashpilot.planning.objective import Objective, score
 from clashpilot.planning.registry import PlannerConfig
-from clashpilot.planning.simulate import (
-    HERO_TAG,
-    SCALE,
-    effective_cost,
-    effective_duration,
-    hero_blocked,
-    simulate,
-)
+from clashpilot.planning.simulate import HERO_TAG, effective_duration, hero_blocked, simulate
 
 ENGINE = "baseline"
 INVALID_PLAN_WARNING = "heuristic_invalid_plan"
@@ -44,111 +37,6 @@ INVALID_PLAN_WARNING = "heuristic_invalid_plan"
 def ratio(task: Task) -> float:
     """Value per second of the task; a zero duration counts as one second."""
     return task.value / max(1, task.duration_s)
-
-
-def _ceil_div(numerator: int, denominator: int) -> int:
-    return -(-numerator // denominator)
-
-
-class Ledger:
-    """Stocks in units x 3600, with the caps and the hourly rates of the problem.
-
-    A resource of `on_demand` (ADR-F1) holds no stock: a payment only has to fit, with the other
-    payments of the same instant (`farmed`), within its cap, as `simulate` judges it.
-    """
-
-    __slots__ = ("caps", "clock", "farmed", "on_demand", "rates", "stock")
-
-    def __init__(self, problem: Problem) -> None:
-        model = problem.resources
-        names = sorted(
-            set(model.initial)
-            | set(model.cap)
-            | set(model.income_per_hour)
-            | {name for task in problem.tasks for name in task.cost}
-        )
-        self.caps: dict[str, int | None] = {
-            name: model.cap[name] * SCALE if name in model.cap else None for name in names
-        }
-        self.on_demand = model.on_demand
-        self.stock: dict[str, int] = {}
-        for name in names:
-            level = model.initial.get(name, 0) * SCALE if name not in self.on_demand else 0
-            limit = self.caps[name]
-            self.stock[name] = min(level, limit) if limit is not None else level
-        self.rates: dict[str, int] = {
-            name: model.income_per_hour.get(name, 0) if name not in self.on_demand else 0
-            for name in names
-        }
-        self.clock = problem.now
-        self.farmed: dict[str, int] = {}  # on-demand units x 3600 paid at `clock`
-
-    def clone(self) -> Ledger:
-        other = object.__new__(Ledger)
-        other.caps = self.caps
-        other.rates = self.rates
-        other.stock = dict(self.stock)
-        other.clock = self.clock
-        other.on_demand = self.on_demand
-        other.farmed = dict(self.farmed)
-        return other
-
-    def level_at(self, name: str, t: int) -> int:
-        """Stock of `name` at `t >= clock` before any payment at `t`."""
-        level = self.stock.get(name, 0) + self.rates.get(name, 0) * max(0, t - self.clock)
-        limit = self.caps.get(name)
-        return min(level, limit) if limit is not None else level
-
-    def advance(self, to: int) -> None:
-        if to <= self.clock:
-            return
-        for name in self.stock:
-            self.stock[name] = self.level_at(name, to)
-        self.clock = to
-        self.farmed.clear()
-
-    def _fits(self, name: str, needed: int, t: int) -> bool:
-        """Does an on-demand payment of `needed` at `t >= clock` stay within the cap?"""
-        limit = self.caps.get(name)
-        paid = self.farmed.get(name, 0) if t == self.clock else 0
-        return limit is None or paid + needed <= limit
-
-    def affordable(self, cost: Mapping[str, int], t: int) -> bool:
-        return all(
-            self._fits(name, amount * SCALE, t)
-            if name in self.on_demand
-            else self.level_at(name, t) >= amount * SCALE
-            for name, amount in cost.items()
-        )
-
-    def fundable_at(self, cost: Mapping[str, int], t: int) -> int | None:
-        """First instant at or after `t` where `cost` is affordable; None if it never is."""
-        when = t
-        for name, amount in cost.items():
-            needed = amount * SCALE
-            limit = self.caps.get(name)
-            if limit is not None and limit < needed:
-                return None
-            if name in self.on_demand:
-                if not self._fits(name, needed, t):
-                    when = max(when, t + 1)  # the next instant pays nothing yet
-                continue
-            level = self.level_at(name, t)
-            if level >= needed:
-                continue
-            rate = self.rates.get(name, 0)
-            if rate <= 0:
-                return None
-            when = max(when, t + _ceil_div(needed - level, rate))
-        return when
-
-    def pay(self, cost: Mapping[str, int], t: int) -> None:
-        self.advance(t)
-        for name, amount in cost.items():
-            if name in self.on_demand:
-                self.farmed[name] = self.farmed.get(name, 0) + amount * SCALE
-            else:
-                self.stock[name] = max(0, self.stock.get(name, 0) - amount * SCALE)
 
 
 class State:
@@ -161,7 +49,6 @@ class State:
         "events",
         "free_at",
         "last_start",
-        "ledger",
         "logins_by_day",
         "pending",
         "problem",
@@ -196,7 +83,6 @@ class State:
             (task for task in problem.tasks if problem.lanes.get(task.lane, 0) > 0),
             key=lambda task: (-ratio(task), task.id),
         )
-        self.ledger = Ledger(problem)
         self.last_start: int | None = None
         self.logins_by_day: Counter[date] = Counter()
         self.assignments: list[Assignment] = []
@@ -211,7 +97,6 @@ class State:
         other.events = self.events
         other.bounds = self.bounds
         other.pending = list(self.pending)
-        other.ledger = self.ledger.clone()
         other.last_start = self.last_start
         other.logins_by_day = Counter(self.logins_by_day)
         other.assignments = list(self.assignments)
@@ -280,11 +165,6 @@ class State:
             return task.duration_s
         return effective_duration(self.problem, task, start)
 
-    def cost_of(self, task: Task, start: int) -> Mapping[str, int]:
-        if not self.problem.modifiers:
-            return task.cost
-        return effective_cost(self.problem, task, start)
-
     def start_allowed(self, task: Task, start: int) -> bool:
         """Would the simulator accept `task` starting at `start`, in the current state?"""
         problem = self.problem
@@ -307,17 +187,14 @@ class State:
                 yield task
 
     def ready(self, t: int) -> Iterator[Task]:
-        """Pending tasks placeable and affordable at `t`, by decreasing ratio then id."""
-        ledger = self.ledger
-        for task in self.placeable(t):
-            if ledger.affordable(self.cost_of(task, t), t):
-                yield task
+        """Pending tasks ready at `t`, by decreasing ratio then id."""
+        return self.placeable(t)
 
     def next_valid_start(self, task: Task, t: int) -> int | None:
         """First instant at or after `t` where `task` can start without breaking a rule.
 
         Candidates: `t`, the calendar bounds, the instants from which the task ends at a bound
-        (with the tolerance), the modifier bounds, the next local day and the funding instant.
+        (with the tolerance), the modifier bounds and the next local day.
         """
         problem = self.problem
         duration = task.duration_s
@@ -333,11 +210,6 @@ class State:
         for start in sorted(instant for instant in instants if instant >= t):
             if start >= problem.horizon_end:
                 return None
-            cost = self.cost_of(task, start)
-            if not self.ledger.affordable(cost, start):
-                funded = self.ledger.fundable_at(cost, start)
-                if funded is None or funded != start:
-                    continue
             if self.start_allowed(task, start):
                 return start
         return None
@@ -362,11 +234,6 @@ class State:
         for event in self.events[bisect_right(self.events, t) :]:
             consider(event)
             break
-        ledger = self.ledger
-        for task in self.placeable(t):
-            cost = self.cost_of(task, t)
-            if not ledger.affordable(cost, t):
-                consider(ledger.fundable_at(cost, t))
         if problem.policy.max_logins_per_day is not None:
             consider(self.next_local_day(t))
         return best
@@ -375,7 +242,6 @@ class State:
 
     def advance(self, to: int) -> None:
         if to > self.t:
-            self.ledger.advance(to)
             self.t = to
 
     def start(self, task: Task, start: int) -> None:
@@ -384,7 +250,6 @@ class State:
         slot = self.free_slot(task.lane, start)
         assert slot is not None, task.id
         end = start + self.duration_of(task, start)
-        self.ledger.pay(self.cost_of(task, start), start)
         self.free_at[task.lane][slot] = end
         self.done_at[task.id] = end
         self.pending.remove(task)

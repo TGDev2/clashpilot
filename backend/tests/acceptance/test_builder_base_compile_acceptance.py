@@ -11,8 +11,7 @@ Shapes that the task text leaves open are fixed here:
   `backend/tests/fixtures/problems/home_problems_before_builder_base.json`, written by the code of
   `main` before E30 (every field of a dataclass listed there must keep its value; a field added
   later to a dataclass is not judged).
-- `ManualState` gains `builder_base_builders` (int >= 0 or null, absent = null) and its `Resource`
-  gains `builder_gold` and `builder_elixir` (resources, farm rates and storage overrides).
+- `ManualState` gains `builder_base_builders` (int >= 0 or null, absent = null).
   `ManualEvent` gains `base` (`"home"` by default, or `"builder"`). `GET`/`PUT .../manual` echo
   `builder_base_builders` and the `base` of each event.
 - The pack accepts the cost resources `builder_gold` and `builder_elixir`: a level correction
@@ -21,10 +20,11 @@ Shapes that the task text leaves open are fixed here:
   the typed value with status `confirmed` and source `manual`; otherwise status `estimated` and
   the largest number of upgrades running at once on the builder lane of the builder village in the
   export (lane read from the pack, so a running research or a home job does not count), at
-  least 1. Its `resources` keep the seven home resources only (frozen E09 test).
+  least 1.
 - The builder base capacity never reads `builders_total` nor the builder huts.
-- Resources of a village: those its pack items cost or store. The builder problem holds no `gold`
-  nor `elixir` (not in `initial`, `cap` nor `income_per_hour`) and does not ask for them.
+- Resources of a village: those its pack items cost or store. The manual input holds no resource:
+  those parts of the frozen tests were removed. Since T08 a problem holds no resource nor cost at
+  all: the golden file lost those keys and the storage-cap and cost assertions were removed.
 
 Fictional data only (ADR-2): the pack `fixtures/packs/fictional_pack_builder_base.json` and the
 export `fixtures/exports/fictional_export_builder_base.json` (exported at `NOW - 1 h`). The home
@@ -88,7 +88,6 @@ HALL, HUT, STAR_LAB, BUBBLE, ROTOR, GRUNT, KEEPER, HAIL = (
 HOME_IDS = {HOME_TH, HOME_HUT, HOME_LAB, HOME_CANNON, HOME_TROOP}
 BUILDER_IDS = {HALL, HUT, STAR_LAB, BUBBLE, ROTOR, GRUNT, KEEPER, HAIL}
 BUILDER_RESOURCES = {"builder_gold", "builder_elixir"}
-HOME_RESOURCES = {"gold", "elixir", "dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore"}
 
 
 def task(data_id: int, level: int) -> str:
@@ -141,19 +140,14 @@ def snapshot(doc: Mapping[str, Any] | None = None) -> Any:
     return parse_export(dict(doc if doc is not None else export_doc()), NOW)
 
 
-def stock(value: int, as_of: int = NOW) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": as_of}
+def manual_doc(**extra: Any) -> dict[str, Any]:
+    return dict(extra)
 
 
-def manual_doc(*resources: str, **extra: Any) -> dict[str, Any]:
-    names = resources or ("gold", "elixir", "builder_gold", "builder_elixir")
-    return {"resources": {name: stock(50_000) for name in names}, **extra}
-
-
-def manual(*resources: str, **extra: Any) -> Any:
+def manual(**extra: Any) -> Any:
     from clashpilot.ingest.state import ManualState
 
-    return ManualState.model_validate(manual_doc(*resources, **extra))
+    return ManualState.model_validate(manual_doc(**extra))
 
 
 def profile_doc() -> dict[str, Any]:
@@ -180,11 +174,12 @@ def compile_village(
     **base: Any,
 ) -> Any:
     """`compile_problem` on the fixtures, 90 days; `base` is passed only when given."""
+    from clashpilot.ingest.state import ManualState
     from clashpilot.planning.compile import compile_problem
 
     return compile_problem(
         snapshot(export),
-        typed if typed is not None else manual(),
+        typed if typed is not None else ManualState(),
         pack if pack is not None else game(),
         profile(),
         now,
@@ -204,7 +199,6 @@ def event(label: str, lane: str, duration_pct: int, **base: Any) -> dict[str, An
         "end": NOW + DAY,
         "lane": lane,
         "duration_pct": duration_pct,
-        "cost_pct": 100,
         **base,
     }
 
@@ -288,15 +282,8 @@ def assert_matches(actual: Any, expected: Any, where: str = "problem") -> None:
 def golden_cases() -> dict[str, dict[str, Any]]:
     """Inputs valid before E30, by case name: (pack, export, manual, now)."""
     critical_export = export_doc(CRITICAL_EXPORT)
-    critical_manual = {
-        "resources": {name: stock(1_000_000, CRITICAL_NOW) for name in ("gold", "elixir")}
-        | {"dark_elixir": stock(1_000_000, CRITICAL_NOW)},
-    }
-    builder_manual = {
-        "resources": {name: stock(50_000) for name in ("gold", "elixir")},
-        "farm_rate": {"gold": {"low": 0, "expected": 1000, "high": 2000}},
-        "events": [event("Bonus fictif", "builder", 50)],
-    }
+    critical_manual: dict[str, Any] = {}
+    builder_manual = {"events": [event("Bonus fictif", "builder", 50)]}
     return {
         "builder_base_fixture": {
             "pack": pack_doc(),
@@ -384,51 +371,10 @@ def test_builder_problem_holds_only_the_builder_village() -> None:
     assert frozen_facts(problem) == BUILDER_FROZEN
 
 
-def test_builder_problem_holds_only_builder_storage_and_resources() -> None:
-    problem = builder_problem()
-    resources = problem.resources
-
-    assert dict(resources.cap) == {"builder_gold": 100_000, "builder_elixir": 100_000}
-    assert set(resources.initial) == BUILDER_RESOURCES
-    assert resources.initial["builder_gold"] == 50_000
-    assert set(resources.income_per_hour) <= BUILDER_RESOURCES
-    for one in problem.tasks:
-        assert set(one.cost) <= BUILDER_RESOURCES, one.id
-
-
-def test_home_settings_do_not_leak_into_the_builder_problem() -> None:
-    typed = manual(
-        storage_override={"gold": 123, "builder_gold": 70_000},
-        farm_rate={
-            "gold": {"low": 1, "expected": 2, "high": 3},
-            "builder_elixir": {"low": 10, "expected": 20, "high": 30},
-        },
-    )
-    problem = builder_problem(typed)
-
-    assert dict(problem.resources.cap) == {"builder_gold": 70_000, "builder_elixir": 100_000}
-    assert problem.resources.income_per_hour.get("builder_elixir") == 20
-    assert "gold" not in problem.resources.income_per_hour
-
-
-def test_builder_problem_needs_only_builder_resources() -> None:
-    from clashpilot.planning.compile import MissingInputError
-
-    problem = builder_problem(manual("builder_gold", "builder_elixir"))
-    assert ids(problem) == BUILDER_TASKS
-
-    with pytest.raises(MissingInputError) as raised:
-        builder_problem(manual("gold", "elixir", "builder_elixir"))
-    assert "builder_gold" in raised.value.missing
-    assert "gold" not in raised.value.missing
-    assert "builders_total" not in raised.value.missing
-
-
 def test_home_problem_keeps_the_home_village_only() -> None:
     for problem in (compile_village(), compile_village(base="home")):
         assert data_ids(problem) <= HOME_IDS
         assert frozen_facts(problem) == {(task(HOME_CANNON, 2), "builder", EXPORTED_AT + DAY)}
-        assert dict(problem.resources.cap) == {"gold": 100_000, "elixir": 100_000}
         assert problem.lanes["builder"] == 2  # the two home huts
 
 
@@ -452,7 +398,7 @@ def test_home_base_is_the_default(name: str) -> None:
 def test_a_pack_without_builder_items_gives_an_empty_problem_or_a_clear_error() -> None:
     from clashpilot.planning.compile import MissingInputError
 
-    typed = manual("gold", "elixir", "dark_elixir", builders_total=5)
+    typed = manual(builders_total=5)
     try:
         problem = compile_village(
             typed, pack=game(pack_doc(V1_PACK)), export=export_doc(V1_EXPORT), base="builder"
@@ -539,18 +485,10 @@ def test_pack_without_builder_resources_loads_as_before() -> None:
 # ================================================== 4. manual input
 
 
-def test_manual_state_accepts_builder_resources_and_builders() -> None:
-    typed = manual(
-        builder_base_builders=2,
-        farm_rate={"builder_gold": {"low": 1, "expected": 2, "high": 3}},
-        storage_override={"builder_elixir": 9},
-    )
+def test_manual_state_accepts_builder_base_builders() -> None:
+    typed = manual(builder_base_builders=2)
 
     assert typed.builder_base_builders == 2
-    assert typed.resources["builder_gold"].value == 50_000
-    assert typed.resources["builder_elixir"].value == 50_000
-    assert typed.farm_rate["builder_gold"].expected == 2
-    assert typed.storage_override["builder_elixir"] == 9
 
 
 def test_builder_base_builders_absent_is_unknown_never_zero() -> None:
@@ -558,7 +496,6 @@ def test_builder_base_builders_absent_is_unknown_never_zero() -> None:
 
     assert ManualState().builder_base_builders is None
     assert manual().builder_base_builders is None
-    assert "builder_gold" not in manual("gold").resources
     assert ManualState.model_validate({"builder_base_builders": 0}).builder_base_builders == 0
 
 
@@ -585,8 +522,6 @@ def test_manual_route_round_trips_the_builder_inputs(client: TestClient) -> None
     body = client.get(f"/api/villages/{VILLAGE}/manual").json()
 
     assert body["builder_base_builders"] == 4
-    assert body["resources"]["builder_gold"]["value"] == 50_000
-    assert body["resources"]["builder_elixir"]["value"] == 50_000
     assert [one["base"] for one in body["events"]] == ["home", "builder"]
 
     response = put_manual(client, manual_doc())
@@ -597,14 +532,6 @@ def test_manual_route_round_trips_the_builder_inputs(client: TestClient) -> None
         response = put_manual(client, manual_doc(builder_base_builders=wrong))
         assert response.status_code == 422, response.text
         assert response.json()["detail"]["code"] == "invalid_manual_state"
-
-
-def test_untyped_builder_resource_is_never_counted_as_zero() -> None:
-    from clashpilot.planning.compile import MissingInputError
-
-    with pytest.raises(MissingInputError) as raised:
-        builder_problem(manual("gold", "elixir"))
-    assert {"builder_gold", "builder_elixir"} <= set(raised.value.missing)
 
 
 # ================================================== 5. builder base capacity
@@ -650,7 +577,6 @@ def test_state_shows_the_estimated_then_the_typed_builder_base_builders(
     assert typed["status"] == "confirmed"
     assert typed["source"] == "manual"
     assert state["builders"]["value"] == 6
-    assert set(state["resources"]) == HOME_RESOURCES
 
 
 def test_state_estimate_is_at_least_one(client: TestClient) -> None:

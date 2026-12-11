@@ -21,10 +21,7 @@ A plan belongs to one village (E32): `base` (body of `POST plans`, query of the 
 latest plan of its base, an event is judged against it, and the journal of a base holds the events
 of its plans: without `base`, every answer is the one of the main village.
 
-`farm_mode` (E34, ADR-F1: `tracked` by default, or `on_demand`) says whether the plan reads the
-typed stock and income or assumes the player farms each payment in time, within the storage caps.
-The recommendations of an `on_demand` plan carry the cost of each start and `farm_targets`: what to
-farm for the payments of the current session, or of the next one while the player cannot act.
+A plan reads no resource (T06): it only schedules durations, queues and prerequisites.
 
 `POST plans` takes each key of `PlanPreferences` that its body lacks from the preferences stored
 for the plan's base (E35, routers/preferences.py); a key present in the body wins, and the stored
@@ -35,7 +32,7 @@ from __future__ import annotations
 
 import dataclasses
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -50,7 +47,7 @@ from clashpilot.api.errors import ApiError
 from clashpilot.api.routers.gamedata import ErrorBody
 from clashpilot.gamedata.pack import GamePack
 from clashpilot.ingest.official_api import WarDetectionError, fetch_wars
-from clashpilot.ingest.state import Resource, Village
+from clashpilot.ingest.state import Village
 from clashpilot.planning.compile import MissingInputError
 from clashpilot.planning.critical import (
     ChainStopped,
@@ -61,9 +58,8 @@ from clashpilot.planning.critical import (
     start_figures,
     stopped_work,
 )
-from clashpilot.planning.farm import SESSION_LOOKAHEAD_S, farm_targets
 from clashpilot.planning.messages import WAIT_NAME, entry
-from clashpilot.planning.model import Assignment, FarmMode, Problem
+from clashpilot.planning.model import Assignment, Problem
 from clashpilot.planning.overdue import has_expired, overdue_rows, started_tasks
 from clashpilot.planning.replan import Event, PreviousPlan, ReplanError, replan
 from clashpilot.planning.scenarios import compiled
@@ -80,7 +76,6 @@ from clashpilot.planning.service import (
     resolve_params,
 )
 from clashpilot.planning.wars import war_windows as detect_war_windows
-from clashpilot.schedule.expand import expand_windows
 from clashpilot.storage import journal as journal_store
 from clashpilot.storage import plans as store
 from clashpilot.storage import preferences as preferences_store
@@ -126,7 +121,6 @@ class PlanPreferences(BaseModel):
     critical_path: bool = False
     town_hall_skip_lanes: list[str] = Field(default_factory=list)
     composition_first: bool = False
-    farm_mode: FarmMode = "tracked"
 
 
 class PlanRequest(PlanPreferences):
@@ -209,7 +203,6 @@ class PlanOut(BaseModel):
     critical_path: bool = False
     town_hall_skip_lanes: list[str] = Field(default_factory=list)
     composition_first: bool = False
-    farm_mode: FarmMode = "tracked"
 
 
 class Explained(BaseModel):
@@ -254,8 +247,6 @@ class ActionOut(BaseModel):
     float_s: int | None = None
     critical: bool | None = None
     date_gain_s: int | None = None
-    # Effective cost at the start (E34), for the starts of an on-demand plan; null otherwise.
-    cost: dict[str, int] | None = None
     # Planned start of an `overdue` action (E37): planned since the plan's now, before the
     # clock, not yet marked as launched in the journal. Null for the wait and future starts.
     overdue_since: int | None = None
@@ -287,21 +278,6 @@ class LaneStoppedOut(BaseModel):
 CriticalAlertOut = Annotated[ChainStoppedOut | LaneStoppedOut, Field(discriminator="code")]
 
 
-class FarmPaymentOut(BaseModel):
-    task_id: str
-    name: str
-    at: int
-    cost: dict[str, int]
-
-
-class FarmTargetsOut(BaseModel):
-    """What to farm before `session_end` for the payments planned until then (E34)."""
-
-    session_end: int
-    totals: dict[str, int]
-    payments: list[FarmPaymentOut]
-
-
 class RecommendationsOut(BaseModel):
     """What to do at the next login of the latest plan.
 
@@ -320,7 +296,6 @@ class RecommendationsOut(BaseModel):
     proof: ProofOut
     actions: list[ActionOut]
     critical_alerts: list[CriticalAlertOut]
-    farm_targets: FarmTargetsOut | None = None
 
 
 def _data_dir(request: Request) -> Path:
@@ -362,18 +337,11 @@ class PriorityChangedIn(_EventIn):
 
 
 class ItemUsedIn(_EventIn):
-    """`task_id`: the started job of a book, null for a potion or a rune."""
+    """`task_id`: the started job of a book, null for a potion."""
 
     type: Literal["item_used"]
     item: str
     task_id: str | None = None
-
-
-class ResourcesCorrectedIn(_EventIn):
-    """`resources`: whole units observed at `at`."""
-
-    type: Literal["resources_corrected"]
-    resources: dict[Resource, Annotated[int, Field(ge=0)]]
 
 
 class ScheduleChangedIn(_EventIn):
@@ -394,7 +362,6 @@ EventIn = Annotated[
     | TaskFinishedIn
     | PriorityChangedIn
     | ItemUsedIn
-    | ResourcesCorrectedIn
     | ScheduleChangedIn
     | GameDataUpdatedIn
     | SnapshotImportedIn,
@@ -538,7 +505,6 @@ def _create(request: Request, village_id: str, payload: PlanRequest) -> PlanOut:
             town_hall_skip_lanes=payload.town_hall_skip_lanes,
             composition_first=payload.composition_first,
             base=payload.base,
-            farm_mode=payload.farm_mode,
         )
     except UnknownEngineError as error:
         raise ApiError(422, "unknown_engine", f"Moteur inconnu : {error.engine}.") from None
@@ -725,18 +691,13 @@ def get_recommendations(
 
     `next_login_at` is the earliest planned start not before now; every planned assignment
     starting then is a `start` action. If it is later than now, a `wait` action comes first.
-    `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
-    (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
-    The overdue starts (E37: planned since the plan's now, before now, not marked as launched in
-    the journal, ended less than a day ago) come first as `overdue` actions, and their costs
-    count in `farm_targets`.
+    `critical_alerts` names the critical chains and lanes standing idle now. The overdue starts
+    (E37: planned since the plan's now, before now, not marked as launched in the journal, ended
+    less than a day ago) come first as `overdue` actions.
     """
     stored = _latest(request, village_id, base)
     now: int = request.app.state.clock()
     body = stored.body
-    costs: dict[str, dict[str, int]] | None = (
-        body.get("costs", {}) if stored.params.farm_mode == "on_demand" else None
-    )
     criticality = _criticality(request, village_id, stored)
     with open_db(_data_dir(request)) as connection:
         started = started_tasks(journal_store.entries(connection, village_id, base))
@@ -760,7 +721,6 @@ def get_recommendations(
             **stored.explanations[assignment["task_id"]],
             "reliability": stored.reliability,
             **asdict(figures),
-            "cost": None if costs is None else costs.get(assignment["task_id"], {}),
             "overdue_since": assignment["start"] if kind == "overdue" else None,
         }
 
@@ -794,29 +754,8 @@ def get_recommendations(
             "proof": body["proof"],
             "actions": actions,
             "critical_alerts": alerts,
-            "farm_targets": None
-            if costs is None
-            else _farm_targets(request, village_id, body["assignments"], costs, now, overdue),
         }
     )
-
-
-def _farm_targets(
-    request: Request,
-    village_id: str,
-    rows: list[dict[str, Any]],
-    costs: dict[str, dict[str, int]],
-    now: int,
-    overdue: Sequence[Mapping[str, Any]],
-) -> dict[str, Any] | None:
-    """The farm targets of the session at `now` in the current schedule, the `overdue` starts
-    included; null without a schedule."""
-    with open_db(_data_dir(request)) as connection:
-        profile = store.schedule_profile(connection, village_id)
-    if profile is None:
-        return None
-    calendar = expand_windows(profile, now, now + SESSION_LOOKAHEAD_S)
-    return farm_targets(rows, costs, calendar, now, overdue)
 
 
 # --------------------------------------------------------------------------- replanning (E11)
@@ -828,7 +767,6 @@ def _event(payload: Any, now: int) -> Event:
         at=payload.at if payload.at is not None else now,
         task_id=getattr(payload, "task_id", None),
         item=getattr(payload, "item", None),
-        resources=getattr(payload, "resources", None),
         objective=getattr(payload, "objective", None),
         pack_id=getattr(payload, "pack_id", None),
     )

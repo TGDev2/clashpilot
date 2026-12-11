@@ -13,7 +13,6 @@ import { ItemLevelsPage, LevelSheet } from "./pages/LevelSheet";
 import { MagicItems } from "./pages/MagicItems";
 import { NowPage } from "./pages/NowPage";
 import { Placeholder } from "./pages/Placeholder";
-import { Resources } from "./pages/Resources";
 import { Scenarios } from "./pages/Scenarios";
 import { Settings } from "./pages/Settings";
 import { Strategy } from "./pages/Strategy";
@@ -105,14 +104,6 @@ export function App() {
                   <PerBase>
                     <TownHall />
                   </PerBase>
-                }
-              />
-              <Route
-                path="ressources"
-                element={
-                  <HomeOnly title={fr.forecast.title}>
-                    <Resources />
-                  </HomeOnly>
                 }
               />
               <Route

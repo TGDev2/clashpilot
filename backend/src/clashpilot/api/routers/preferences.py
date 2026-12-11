@@ -1,11 +1,12 @@
 """Preference routes (E35, ADR-F2): the plan options a village keeps for each base.
 
 `GET/PUT /api/villages/{village_id}/preferences?base=` read and replace one document per village
-and base (`home` by default, or `builder`), holding any subset of `farm_mode`, `strategy`,
-`composition`, `critical_path`, `town_hall_skip_lanes` and `composition_first`. `POST plans` takes
-each key its body lacks from the document of the plan's base. The keys are validated as in
-`POST plans`, by the same model and `resolve_params`; a skipped lane is only checked against the
-compiled problem, so an unknown one is refused by the next `POST plans` (422 `unknown_lane`).
+and base (`home` by default, or `builder`), holding any subset of `strategy`, `composition`,
+`critical_path`, `town_hall_skip_lanes` and `composition_first` (a document naming any other
+key is refused). `POST plans` takes each key its body lacks from the document of the plan's
+base. The keys are validated as in `POST plans`, by the same model and
+`resolve_params`; a skipped lane is only checked against the compiled problem, so an unknown
+one is refused by the next `POST plans` (422 `unknown_lane`).
 
 E39 adds `war_auto` (detect the wars through the official API at each home plan) and
 `war_windows` (manual windows, never empty: a document without window leaves the key out, as the
@@ -82,7 +83,6 @@ def _validated(document: VillagePreferences) -> dict[str, Any]:
             critical_path=document.critical_path,
             town_hall_skip_lanes=document.town_hall_skip_lanes,
             composition_first=document.composition_first,
-            farm_mode=document.farm_mode,
         )
     except UnknownStrategyError as error:
         raise ApiError(422, "unknown_strategy", f"Stratégie inconnue : {error.strategy}.") from None

@@ -1,6 +1,6 @@
 """Sonde S07 (H07) : aucun ouvrier ne reste inactif quand une amélioration est possible.
 
-Comportement sûr attendu : ressources abondantes, aucune contrainte d'horaire, tâches
+Comportement sûr attendu : aucune contrainte d'horaire, tâches
 indépendantes plus nombreuses que les ouvriers → chaque ouvrier démarre une tâche dès `now`,
 et enchaîne sans trou tant qu'il reste des tâches, pour chaque moteur.
 Adopted from the audit of 2026-11-12.
@@ -13,7 +13,6 @@ import itertools
 import pytest
 
 import clashpilot.planning  # noqa: F401  (registers the engines)
-from clashpilot.planning.model import ResourceModel
 from clashpilot.planning.objective import Objective
 from clashpilot.planning.registry import PLANNERS
 from clashpilot.planning.simulate import simulate
@@ -22,17 +21,8 @@ from support.problems import HOUR, NOW, TEST_CONFIG, make_problem, make_task
 
 @pytest.mark.parametrize("engine", ["baseline", "rollout", "cpsat", "auto"])
 def test_every_builder_works_from_now_without_gaps(engine: str) -> None:
-    tasks = tuple(
-        make_task(f"{3000 + i}:0:2", duration_s=(2 + i % 3) * HOUR, cost={"gold": 100})
-        for i in range(6)
-    )
-    problem = make_problem(
-        lanes={"builder": 3},
-        tasks=tasks,
-        resources=ResourceModel(
-            initial={"gold": 1_000_000}, cap={"gold": 2_000_000}, income_per_hour={"gold": 0}
-        ),
-    )
+    tasks = tuple(make_task(f"{3000 + i}:0:2", duration_s=(2 + i % 3) * HOUR) for i in range(6))
+    problem = make_problem(lanes={"builder": 3}, tasks=tasks)
     plan = PLANNERS[engine].solve(problem, Objective(), TEST_CONFIG)
     assert simulate(problem, plan).valid
     assert len(plan.assignments) == len(tasks)

@@ -1,8 +1,7 @@
 /**
- * E20 acceptance tests: strategies, resources, scenarios, magic items and the manual correction of a
- * pack level (frozen with the exam commit).
+ * E20 acceptance tests: strategies, scenarios, magic items and the manual correction of a pack level (frozen with the exam commit).
  *
- * Contract of the UI these tests drive (everything is French; the UI computes no plan, no forecast and
+ * Contract of the UI these tests drive (everything is French; the UI computes no plan and
  * no ranking: it shows what the API answers; an unknown value is the badge "Inconnu", never 0; epochs
  * are shown with `Intl.DateTimeFormat` in the zone `tz` of `GET .../schedule`, as in E15; the word
  * "optimal" only comes from the proof label; no image at all). The current village is
@@ -11,7 +10,7 @@
  * `role="alert"`. Numbers are read with their thousands separators removed.
  *
  * Navigation. The main navigation (`nav`, name "Navigation principale") gains the links "Stratégie"
- * (`/strategie`), "Ressources" (`/ressources`) and "Objets magiques" (`/objets`), next to "Scénarios"
+ * (`/strategie`) and "Objets magiques" (`/objets`), next to "Scénarios"
  * (`/scenarios`, no longer a placeholder). Each page has a heading (h1-h6) with the name of its link.
  *
  * Stratégie (`/strategie`). `GET /api/meta/strategies`: one `radio` per strategy, named with its
@@ -24,25 +23,13 @@
  * is announced in a `role="status"` holding "Plan calculé". A failure shows the API `message` in a
  * `role="alert"`, with the link `/importer#saisie` when the problem is a `missing_input`.
  *
- * Ressources (`/ressources`, `GET .../forecast`). One `section` per resource of `series`, headed by its
- * French name (Or, Élixir...): an `svg` chart with one element `[data-series="low|expected|high"]` per
- * income, and the equivalent `table`: columns "Date", "Bas", "Attendu", "Haut", one row per point, the
- * three values of the point in the row. Sections headed "Saturations" (one row per window: resource,
- * start and end, spilled amount), "Ressource bloquante" (resource, delay in hours and minutes "2 h 30
- * min", task ids; "Aucune ressource bloquante" when `blocking` is null) and "Murs recommandés" (one row
- * per wall: name, "Niveau N", cost with the resource names, time `at`). Each of these sections and
- * every resource section holding known values carries the badge "Estimé". Where a value is unknown
- * (`status: "unknown"`) its cell shows the badge "Inconnu" and no digit, there is no "Estimé" in that
- * resource section, and the page holds a link to `/importer#saisie` (the manual input of `farm_rate`).
- *
  * Scénarios (`/scenarios`). `GET .../scenarios` lists one `li`, `tr` or `article` per scenario with its
  * name, a "Supprimer" button (`DELETE .../scenarios/{id}`, the entry then goes) and, for an `ok`
  * scenario, a checkbox named "Comparer {name}". A scenario `unsupported` shows "Non pris en charge", an
  * `infeasible` one "Infaisable", then each reason `message`; neither has a checkbox nor any result
  * (no table, no "Preuve", no "Tâches terminées"). The button "Comparer la sélection" sends
  * `POST .../scenarios/compare {scenario_ids}` and shows one `table`: columns (the API figures) "Scénario",
- * "Fin du but" (local time), "Tâches terminées", "Coût restant" (amount per resource, with its name),
- * "Valeur gagnée", "Héros indisponibles", "Connexions", "Constructeurs inactifs", "Preuve" (the proof
+ * "Fin du but" (local time), "Tâches terminées", "Valeur gagnée", "Héros indisponibles", "Connexions", "Constructeurs inactifs", "Preuve" (the proof
  * label); a first row "Plan réel" (the answer's `plan`), then one row per scenario in the answer's
  * order, each headed by its name. A null figure is the badge "Inconnu". The creation form: the text field
  * "Nom du scénario", the native select "Modification" with the seven overlays "Lancer une tâche maintenant"
@@ -63,9 +50,8 @@
  * `ok` shows the scope text, the proof label, and a `table` of the options in the API's order (it is
  * already ranked), columns "Option" ("Garder", "Utiliser", "Finir avec des gemmes"), "Tâche" (the
  * task id), "Variation du score" (the `score_delta`, `0` for Garder; "Inconnu" when null), "Conséquences"
- * (the French messages; for `gem_finish` the gems) . For gems a second section headed "Assistants" shows
- * `helpers` the same way (a row per upgrade: "niveau N" of `to_level`, the cost, the score cell), or "Non
- * pris en charge" and the reasons when its status says so. A failure shows the API `message` in an alert.
+ * (the French messages; for `gem_finish` the gems). A failure shows the API `message` in an alert. The
+ * cost column of the compare table and the helpers section went with T07 (the plan reads no resource).
  *
  * Fiche d'un niveau (`/donnees/{pack_id}/{data_id}/{level}`, `GET /api/gamedata/packs/{pack_id}/items/
  * {data_id}`): the item name as a heading, "Niveau N", the source label, a form with the number fields
@@ -161,7 +147,6 @@ const VILLAGE = `/api/villages/${TAG}`;
 const ZONE = "Asia/Kolkata"; // UTC+5:30, no daylight saving time
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0) / 1000; // 17:30 on 12/11/2026 in ZONE
 const T_0415 = Date.UTC(2026, 10, 12, 22, 45, 0) / 1000; // 04:15 on 13/11/2026 in ZONE
-const T_0415_NEXT = Date.UTC(2026, 10, 13, 22, 45, 0) / 1000; // 04:15 on 14/11/2026 in ZONE
 const T_1730 = Date.UTC(2026, 10, 12, 12, 0, 0) / 1000; // 17:30 on 12/11/2026 in ZONE
 const T_1900 = Date.UTC(2026, 10, 12, 13, 30, 0) / 1000; // 19:00 on 12/11/2026 in ZONE
 const EPOCH = NOW - 777; // what the stub of /to-epoch answers
@@ -247,16 +232,6 @@ async function rowWith(
   return rowOf(first);
 }
 
-/** The section (`section` element or role region) headed by `name`. */
-async function sectionOf(name: string): Promise<HTMLElement> {
-  const heading = await screen.findByRole("heading", { name });
-  const section = heading.closest<HTMLElement>("section, [role='region']");
-  if (section === null) {
-    throw new Error(`the heading "${name}" is not inside a section`);
-  }
-  return section;
-}
-
 /** The cell of `row` under the column named `header` in `table`. */
 function cellUnder(table: HTMLElement, row: HTMLElement, header: string): HTMLElement {
   const headerRow = within(table).getAllByRole("columnheader")[0]?.parentElement;
@@ -321,7 +296,7 @@ afterEach(() => {
 // -------------------------------------------------------------------------------- navigation
 
 describe("Navigation", () => {
-  it("adds Stratégie, Ressources and Objets magiques to the main navigation", async () => {
+  it("adds Stratégie and Objets magiques to the main navigation", async () => {
     installFetch(common());
     open("/");
     render(<App />);
@@ -330,7 +305,6 @@ describe("Navigation", () => {
     const hrefOf = (name: string) =>
       within(nav).getByRole("link", { name }).getAttribute("href") ?? "";
     expect(hrefOf("Stratégie")).toBe("/strategie");
-    expect(hrefOf("Ressources")).toBe("/ressources");
     expect(hrefOf("Objets magiques")).toBe("/objets");
     expect(hrefOf("Scénarios")).toBe("/scenarios");
   });
@@ -344,7 +318,6 @@ describe("Navigation", () => {
     const nav = await screen.findByRole("navigation", { name: "Navigation principale" });
     const pages = [
       ["Stratégie", "/strategie"],
-      ["Ressources", "/ressources"],
       ["Objets magiques", "/objets"],
       ["Scénarios", "/scenarios"],
     ] as const;
@@ -523,8 +496,8 @@ describe("Stratégie", () => {
         body: {
           detail: {
             code: "missing_input",
-            message: "Des données manquent pour calculer le plan : resources.",
-            missing: ["resources"],
+            message: "Des données manquent pour calculer le plan : builders_total.",
+            missing: ["builders_total"],
           },
         },
       }),
@@ -547,203 +520,7 @@ describe("Stratégie", () => {
   });
 });
 
-// --------------------------------------------------------------------------------- Ressources
-
-const estimate = (value: number) => ({ value, status: "estimated", source: "model", as_of: NOW });
-const UNKNOWN = { value: null, status: "unknown", source: "model", as_of: null };
 const DAY = 86_400;
-
-function point(t: number, low: number, expected: number, high: number) {
-  return { t, low: estimate(low), expected: estimate(expected), high: estimate(high) };
-}
-
-function forecast(overrides: Record<string, unknown> = {}) {
-  return {
-    plan_id: 7,
-    now: NOW,
-    horizon_end: NOW + 3 * DAY,
-    step_s: DAY,
-    series: {
-      gold: [
-        point(NOW, 120_400, 120_500, 120_600),
-        point(NOW + DAY, 150_700, 160_800, 170_900),
-        point(NOW + 2 * DAY, 190_100, 210_200, 230_300),
-      ],
-      elixir: [
-        point(NOW, 80_400, 80_500, 80_600),
-        point(NOW + DAY, 60_700, 70_800, 90_900),
-        point(NOW + 2 * DAY, 40_100, 50_200, 70_300),
-      ],
-    },
-    funding: [],
-    saturation: [{ resource: "gold", start: T_0415, end: T_0415 + 7_200, spilled: 4_321 }],
-    blocking: { resource: "elixir", delayed_s: 9_000, tasks: ["t-1", "t-2"] },
-    walls: [
-      {
-        data_id: 1_000_099,
-        instance: 3,
-        level: 6,
-        name: "Mur d'essai",
-        cost: { gold: 54_321 },
-        at: T_0415_NEXT,
-      },
-    ],
-    effort: { scope: "plan", cost: { gold: 1 }, farm_hours: {} },
-    ...overrides,
-  };
-}
-
-function unknownForecast() {
-  const blank = (t: number) => ({ t, low: UNKNOWN, expected: UNKNOWN, high: UNKNOWN });
-  return forecast({
-    series: {
-      gold: [blank(NOW), blank(NOW + DAY), blank(NOW + 2 * DAY)],
-      elixir: [blank(NOW), blank(NOW + DAY), blank(NOW + 2 * DAY)],
-    },
-    saturation: [],
-    blocking: null,
-    walls: [],
-  });
-}
-
-function resourcesWorld(answer: Reply): Handler {
-  return chain(common(), (call) =>
-    call.method === "GET" && call.path === `${VILLAGE}/forecast` ? answer : undefined,
-  );
-}
-
-describe("Ressources", () => {
-  it("draws one chart and one equivalent table per resource, each marked Estimé", async () => {
-    installFetch(resourcesWorld({ body: forecast() }));
-    open("/ressources");
-    render(<App />);
-
-    const expected: Record<string, string[][]> = {
-      Or: [
-        ["120400", "120500", "120600"],
-        ["150700", "160800", "170900"],
-        ["190100", "210200", "230300"],
-      ],
-      Élixir: [
-        ["80400", "80500", "80600"],
-        ["60700", "70800", "90900"],
-        ["40100", "50200", "70300"],
-      ],
-    };
-    for (const [name, points] of Object.entries(expected)) {
-      const section = await sectionOf(name);
-      expect(textOf(section)).toContain("Estimé");
-      const svg = section.querySelector("svg");
-      expect(svg, `${name} chart`).not.toBeNull();
-      for (const series of ["low", "expected", "high"]) {
-        expect(
-          section.querySelectorAll(`svg [data-series="${series}"]`).length,
-          `${name} ${series}`,
-        ).toBeGreaterThan(0);
-      }
-      const table = within(section).getByRole("table");
-      const headers = within(table)
-        .getAllByRole("columnheader")
-        .map((header) => textOf(header));
-      expect(headers).toEqual(expect.arrayContaining(["Date", "Bas", "Attendu", "Haut"]));
-      const rows = bodyRows(table);
-      expect(rows).toHaveLength(3);
-      rows.forEach((row, index) => {
-        const text = compact(row);
-        for (const value of points[index] ?? []) {
-          expect(text, `${name} row ${index}`).toContain(value);
-        }
-      });
-    }
-    expect(callsTo("GET", `${VILLAGE}/forecast`).length).toBeGreaterThan(0);
-  });
-
-  it("lists the saturation windows, marked Estimé", async () => {
-    installFetch(resourcesWorld({ body: forecast() }));
-    open("/ressources");
-    render(<App />);
-
-    const section = await sectionOf("Saturations");
-    expect(textOf(section)).toContain("Estimé");
-    const row = await rowWith("Or", section);
-    expect(compact(row)).toContain("4321");
-    expect(textOf(row)).toMatch(TIME_0415);
-  });
-
-  it("names the blocking resource, its delay and its tasks, marked Estimé", async () => {
-    installFetch(resourcesWorld({ body: forecast() }));
-    open("/ressources");
-    render(<App />);
-
-    const section = await sectionOf("Ressource bloquante");
-    expect(textOf(section)).toContain("Estimé");
-    const text = textOf(section);
-    expect(text).toContain("Élixir");
-    expect(text).toMatch(/2\s*h\s*30/);
-    expect(text).toContain("t-1");
-    expect(text).toContain("t-2");
-  });
-
-  it("says that no resource blocks when the API names none", async () => {
-    installFetch(resourcesWorld({ body: forecast({ blocking: null }) }));
-    open("/ressources");
-    render(<App />);
-
-    const section = await sectionOf("Ressource bloquante");
-    expect(textOf(section)).toContain("Aucune ressource bloquante");
-  });
-
-  it("lists the recommended walls with their level, cost and time, marked Estimé", async () => {
-    installFetch(resourcesWorld({ body: forecast() }));
-    open("/ressources");
-    render(<App />);
-
-    const section = await sectionOf("Murs recommandés");
-    expect(textOf(section)).toContain("Estimé");
-    const row = await rowWith("Mur d'essai", section);
-    expect(textOf(row)).toMatch(/Niveau\s*6/);
-    expect(compact(row)).toContain("54321");
-    expect(textOf(row)).toContain("Or");
-    expect(textOf(row)).toMatch(TIME_0415);
-  });
-
-  it("shows Inconnu, never 0, with a link to the manual input when there is no farm_rate", async () => {
-    installFetch(resourcesWorld({ body: unknownForecast() }));
-    open("/ressources");
-    render(<App />);
-
-    for (const name of ["Or", "Élixir"]) {
-      const section = await sectionOf(name);
-      expect(textOf(section)).toContain("Inconnu");
-      expect(textOf(section)).not.toContain("Estimé");
-      const rows = bodyRows(within(section).getByRole("table"));
-      expect(rows).toHaveLength(3);
-      for (const row of rows) {
-        const values = [...row.children].slice(1);
-        expect(values).toHaveLength(3);
-        for (const cell of values) {
-          expect(textOf(cell)).toBe("Inconnu");
-        }
-      }
-    }
-    const link = document.querySelector('a[href="/importer#saisie"]');
-    expect(link).not.toBeNull();
-  });
-
-  it("shows the API message when there is no plan to forecast", async () => {
-    installFetch(
-      resourcesWorld({
-        status: 404,
-        body: { detail: { code: "no_plan", message: "Aucun plan n'a encore été calculé." } },
-      }),
-    );
-    open("/ressources");
-    render(<App />);
-
-    await expectAlert("Aucun plan n'a encore été calculé.");
-    expect(document.querySelectorAll("svg [data-series]")).toHaveLength(0);
-  });
-});
 
 // ---------------------------------------------------------------------------------- Scénarios
 
@@ -782,9 +559,9 @@ const S_ITEM = scenario(13, "Objet sans règle", {
   assignments: [],
   proof: null,
 });
-const S_FUNDS = scenario(14, "Sans fonds", {
+const S_BLOCKED = scenario(14, "Sans accès", {
   status: "infeasible",
-  reasons: [{ code: "insufficient_funds", message: "Les fonds manquent pour cette tâche." }],
+  reasons: [{ code: "missing_prerequisite", message: "Un prérequis manque pour cette tâche." }],
   assignments: [],
   proof: null,
 });
@@ -793,7 +570,6 @@ function figures(overrides: Record<string, unknown>) {
   return {
     goal_finish: null,
     finished_count: null,
-    remaining_cost: null,
     value_gained: null,
     hero_unavailable_s: null,
     logins: null,
@@ -809,7 +585,6 @@ const COMPARISON = {
     ...figures({
       goal_finish: T_0415,
       finished_count: 41,
-      remaining_cost: { gold: 123_456, elixir: 7_890 },
       value_gained: 321,
       hero_unavailable_s: 7_200,
       logins: 6,
@@ -825,7 +600,6 @@ const COMPARISON = {
       ...figures({
         goal_finish: T_1730,
         finished_count: 43,
-        remaining_cost: { gold: 98_765 },
         value_gained: 355,
         hero_unavailable_s: 3_600,
         logins: 5,
@@ -840,7 +614,6 @@ const COMPARISON = {
       ...figures({
         goal_finish: T_1900,
         finished_count: 40,
-        remaining_cost: { elixir: 45_678 },
         value_gained: null,
         hero_unavailable_s: 0,
         logins: 4,
@@ -858,7 +631,7 @@ type ScenarioWorldOptions = {
 
 /** The scenarios of the village, stateful: a created scenario joins the list, a deleted one leaves. */
 function scenarioWorld({
-  initial = [S_NOW, S_AWAY, S_ITEM, S_FUNDS],
+  initial = [S_NOW, S_AWAY, S_ITEM, S_BLOCKED],
   creation,
 }: ScenarioWorldOptions) {
   const stored = [...initial] as Array<{ scenario_id: number }>;
@@ -902,13 +675,13 @@ describe("Scénarios", () => {
     open("/scenarios");
     render(<App />);
 
-    for (const name of ["Départ immédiat", "Semaine absente", "Objet sans règle", "Sans fonds"]) {
+    for (const name of ["Départ immédiat", "Semaine absente", "Objet sans règle", "Sans accès"]) {
       await rowWith(name);
     }
     expect(screen.getByRole("checkbox", { name: "Comparer Départ immédiat" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Comparer Semaine absente" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "Comparer Objet sans règle" })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Comparer Sans fonds" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Comparer Sans accès" })).toBeNull();
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
   });
 
@@ -920,9 +693,9 @@ describe("Scénarios", () => {
     const unsupported = await rowWith("Objet sans règle");
     expect(textOf(unsupported)).toContain("Non pris en charge");
     expect(textOf(unsupported)).toContain("Cet objet n'a pas de règle dans le pack.");
-    const infeasible = await rowWith("Sans fonds");
+    const infeasible = await rowWith("Sans accès");
     expect(textOf(infeasible)).toContain("Infaisable");
-    expect(textOf(infeasible)).toContain("Les fonds manquent pour cette tâche.");
+    expect(textOf(infeasible)).toContain("Un prérequis manque pour cette tâche.");
     for (const entry of [unsupported, infeasible]) {
       expect(within(entry).queryAllByRole("table")).toHaveLength(0);
       for (const figure of ["Preuve", "Tâches terminées", "Fin du but", "Estimé"]) {
@@ -956,7 +729,6 @@ describe("Scénarios", () => {
       "Scénario",
       "Fin du but",
       "Tâches terminées",
-      "Coût restant",
       "Valeur gagnée",
       "Héros indisponibles",
       "Connexions",
@@ -978,13 +750,6 @@ describe("Scénarios", () => {
     expect(compact(cellUnder(table, now, "Tâches terminées"))).toContain("43");
     expect(compact(cellUnder(table, away, "Tâches terminées"))).toContain("40");
 
-    const realCost = cellUnder(table, real, "Coût restant");
-    expect(compact(realCost)).toContain("123456");
-    expect(compact(realCost)).toContain("7890");
-    expect(textOf(realCost)).toContain("Or");
-    expect(textOf(realCost)).toContain("Élixir");
-    expect(compact(cellUnder(table, now, "Coût restant"))).toContain("98765");
-    expect(compact(cellUnder(table, away, "Coût restant"))).toContain("45678");
     expect(compact(cellUnder(table, now, "Valeur gagnée"))).toContain("355");
     expect(textOf(cellUnder(table, real, "Preuve"))).toContain(HEURISTIC_TEXT);
   });
@@ -1193,9 +958,6 @@ const consequence = (code: string, message: string, extra: Record<string, unknow
   task_id: null,
   end_before: null,
   end_after: null,
-  resource: null,
-  before: null,
-  after: null,
   ...extra,
 });
 
@@ -1223,11 +985,7 @@ const ITEM_ANSWER = {
     }),
     option({ task_id: "t-3", score_delta: 0.75 }),
     option({ kind: "keep", task_id: null, at: null, score_delta: 0 }),
-    option({
-      task_id: "t-1",
-      score_delta: -1.25,
-      consequences: [consequence("resource_filled", "Le stock d'or se remplit plus vite.")],
-    }),
+    option({ task_id: "t-1", score_delta: -1.25 }),
   ],
   proof: HEURISTIC,
   reference_plan_id: 7,
@@ -1250,21 +1008,6 @@ const GEMS_ANSWER = {
   proof: HEURISTIC,
   reference_plan_id: 7,
   scope: "Comparaison sur 1 amélioration en cours",
-  helpers: {
-    status: "ok",
-    reasons: [],
-    options: [
-      {
-        data_id: 1_000_500,
-        from_level: 4,
-        to_level: 5,
-        cost: { gold: 65_432 },
-        score_delta: null,
-        consequences: [],
-        reliability: RELIABILITY,
-      },
-    ],
-  },
 };
 
 const UNSUPPORTED_ANSWER = {
@@ -1324,9 +1067,6 @@ describe("Objets magiques", () => {
     expect(textOf(cellUnder(table, rows[0] as HTMLElement, "Conséquences"))).toContain(
       "La tâche t-2 finit 1 h plus tôt.",
     );
-    expect(textOf(cellUnder(table, rows[3] as HTMLElement, "Conséquences"))).toContain(
-      "Le stock d'or se remplit plus vite.",
-    );
     expect(bodyText()).toContain("Comparaison sur 3 tâches candidates");
     expect(bodyText()).toContain(HEURISTIC_TEXT);
     expect(withoutProof(bodyText())).not.toMatch(/optimal/i);
@@ -1353,8 +1093,8 @@ describe("Objets magiques", () => {
         body: {
           detail: {
             code: "missing_input",
-            message: "Des données manquent pour comparer : resources.",
-            missing: ["resources"],
+            message: "Des données manquent pour comparer : builders_total.",
+            missing: ["builders_total"],
           },
         },
       }),
@@ -1370,7 +1110,7 @@ describe("Objets magiques", () => {
     expect(screen.queryAllByRole("table")).toHaveLength(0);
   });
 
-  it("compares the gems and prices the helpers, their score being unknown", async () => {
+  it("compares the gems, each finish with its price in gems", async () => {
     installFetch(itemsWorld({ body: ITEM_ANSWER }));
     const user = userEvent.setup();
     open("/objets");
@@ -1381,17 +1121,7 @@ describe("Objets magiques", () => {
     await waitFor(() => expect(callsTo("POST", `${VILLAGE}/gems/compare`)).toHaveLength(1));
     expect(sentBody(callsTo("POST", `${VILLAGE}/gems/compare`)[0])).toEqual({});
 
-    const helpers = await sectionOf("Assistants");
-    const helperTable = within(helpers).getByRole("table");
-    const [helperRow] = bodyRows(helperTable);
-    expect(textOf(helperRow as HTMLElement)).toMatch(/niveau\s*5/i);
-    expect(compact(helperRow as HTMLElement)).toContain("65432");
-    expect(textOf(cellUnder(helperTable, helperRow as HTMLElement, "Variation du score"))).toBe(
-      "Inconnu",
-    );
-
-    const tables = screen.getAllByRole("table");
-    const optionTable = tables.find((table) => !helpers.contains(table)) as HTMLElement;
+    const optionTable = await tableWith("Option");
     const rows = bodyRows(optionTable);
     expect(rows.map((row) => textOf(cellUnder(optionTable, row, "Option")))).toEqual([
       "Finir avec des gemmes",
@@ -1402,36 +1132,6 @@ describe("Objets magiques", () => {
       /1[.,]5\b/,
     );
     expect(withoutProof(bodyText())).not.toMatch(/optimal/i);
-  });
-
-  it("says Non pris en charge in the helpers section when they have no rule", async () => {
-    installFetch(
-      itemsWorld(
-        { body: ITEM_ANSWER },
-        {
-          body: {
-            ...GEMS_ANSWER,
-            helpers: {
-              status: "unsupported",
-              reasons: [
-                { code: "no_helper_rule", message: "Aucune règle de coût pour les assistants." },
-              ],
-              options: [],
-            },
-          },
-        },
-      ),
-    );
-    const user = userEvent.setup();
-    open("/objets");
-    render(<App />);
-
-    await user.click(await screen.findByRole("button", { name: "Comparer les gemmes" }));
-
-    const helpers = await sectionOf("Assistants");
-    expect(textOf(helpers)).toContain("Non pris en charge");
-    expect(textOf(helpers)).toContain("Aucune règle de coût pour les assistants.");
-    expect(within(helpers).queryAllByRole("table")).toHaveLength(0);
   });
 });
 

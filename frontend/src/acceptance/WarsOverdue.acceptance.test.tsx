@@ -17,8 +17,8 @@
  * `GET` adds `detected_war_windows` (`{start, end, source: "api" | "estimated", label}`) while
  * `war_auto` is on; that key is an answer only: a `PUT` body never carries it (the server refuses
  * unknown keys). Every `PUT` of preferences, from any page, sends the stored document with only the
- * changed keys changed: the war keys survive a change of `farm_mode` (Réglages) or of the strategy
- * (Stratégie), and the Stratégie `POST .../plans` body stays the one of today (no war key).
+ * changed keys changed: the war keys survive a change of the strategy (Stratégie), and the
+ * Stratégie `POST .../plans` body stays the one of today (no war key).
  *
  * `/reglages`, home village only: a section headed "Guerres" (`h2`, inside a `section`) holds
  * - the checkbox "Détecter automatiquement mes guerres et ma ligue (API officielle)", checked when
@@ -202,7 +202,6 @@ function planOut(base: Base, world: World) {
     critical_path: false,
     town_hall_skip_lanes: [],
     composition_first: false,
-    farm_mode: "tracked",
   };
 }
 
@@ -218,7 +217,6 @@ function action(task: { task_id: string; name: string; start: number }, kind: "s
     end: task.start + 6 * HOUR,
     lane: "builder",
     lane_slot: kind === "overdue" ? 0 : 1,
-    cost: null,
     why: { reasons: [{ code: "best_ratio", message: "Meilleur rapport.", value: null }] },
     advantages: [],
     drawbacks: [],
@@ -239,7 +237,6 @@ const WAIT = {
   end: null,
   lane: null,
   lane_slot: null,
-  cost: null,
   why: { reasons: [{ code: "asleep", message: "Tu dors.", value: null }] },
   advantages: [],
   drawbacks: [],
@@ -261,7 +258,6 @@ function recommendations(base: Base, world: World) {
     proof: HEURISTIC,
     actions: world.actions ?? [action(TOWER, "start"), WAIT],
     critical_alerts: [],
-    farm_targets: null,
   };
 }
 
@@ -336,7 +332,6 @@ function world(options: World = {}): Handler {
 // ----------------------------------------------------------------------------------- helpers
 
 const WAR_BOX = "Détecter automatiquement mes guerres et ma ligue (API officielle)";
-const FARM_BOX = "Je farme ce qu'il faut (pas de stock ni de revenu à saisir)";
 const UNAVAILABLE =
   "Détection impossible : jeton de l'API officielle absent ou refusé. Voir le README.";
 const START_FIELD = "Début de la guerre (heure locale)";
@@ -431,7 +426,6 @@ async function request(method: string, path: string, from = 0): Promise<Call> {
 }
 
 const DEFAULTS: Prefs = {
-  farm_mode: "tracked",
   strategy: null,
   composition: [],
   critical_path: false,
@@ -478,12 +472,6 @@ function wars(): Promise<HTMLElement> {
 
 function warBoxNow(): HTMLInputElement {
   return within(warsNow()).getByRole("checkbox", { name: exactly(WAR_BOX) }) as HTMLInputElement;
-}
-
-function farmBoxNow(): HTMLInputElement {
-  return within(sectionNow("Ressources")).getByRole("checkbox", {
-    name: exactly(FARM_BOX),
-  }) as HTMLInputElement;
 }
 
 /** The `li` items of the Guerres section reading "du {start} au {end}" of `window`. */
@@ -553,7 +541,7 @@ describe("Réglages: section Guerres", () => {
   });
 
   it("checks the box and saves war_auto, keeping every other preference", async () => {
-    const others = { strategy: "defense", farm_mode: "on_demand", war_windows: [MANUAL_A] };
+    const others = { strategy: "defense", war_windows: [MANUAL_A] };
     installFetch(world({ prefs: { home: others } }));
     open("/reglages");
     render(<App />);
@@ -617,7 +605,9 @@ describe("Réglages: section Guerres", () => {
   });
 
   it("says nothing of it when the latest plan has no such warning", async () => {
-    installFetch(world({ prefs: { home: { war_auto: true } }, planWarnings: ["no_farm_rate"] }));
+    installFetch(
+      world({ prefs: { home: { war_auto: true } }, planWarnings: ["export_boost_active"] }),
+    );
     open("/reglages");
     render(<App />);
 
@@ -692,7 +682,7 @@ describe("Réglages: section Guerres", () => {
     open("/reglages");
     render(<App />);
 
-    await waitFor(() => expect(farmBoxNow()).toBeTruthy());
+    await waitFor(() => expect(sectionNow("Connexions")).toBeTruthy());
     await pause();
     expect(within(main()).queryByRole("heading", { name: "Guerres", level: 2 })).toBeNull();
     expect(within(main()).queryByRole("checkbox", { name: exactly(WAR_BOX) })).toBeNull();
@@ -705,47 +695,6 @@ describe("Réglages: section Guerres", () => {
 // ------------------------------------------------------------ bodies unchanged elsewhere
 
 describe("Bodies unchanged when nothing else is modified", () => {
-  it("keeps the war keys, never the detected windows, when Ressources saves", async () => {
-    const home = { war_auto: true, war_windows: [MANUAL_A], strategy: "defense" };
-    installFetch(world({ prefs: { home }, detected: [DETECTED_API, DETECTED_ESTIMATED] }));
-    open("/reglages");
-    render(<App />);
-    const user = userEvent.setup();
-
-    await waitFor(() => expect(farmBoxNow()).toBeTruthy());
-    await request("GET", PREFS);
-    await pause();
-    const mark = calls.length;
-    await user.click(farmBoxNow());
-    const put = await request("PUT", PREFS, mark);
-    expect(put.body).not.toContain("detected_war_windows");
-    expect(preferencesOf(put)).toEqual(withDefaults({ ...home, farm_mode: "on_demand" }));
-    await waitFor(() => expect(farmBoxNow().checked).toBe(true));
-  });
-
-  it("keeps a war_auto just checked when Ressources saves next", async () => {
-    installFetch(world({ prefs: { home: { strategy: "balanced" } } }));
-    open("/reglages");
-    render(<App />);
-    const user = userEvent.setup();
-
-    await wars();
-    await request("GET", PREFS);
-    await pause();
-    let mark = calls.length;
-    await user.click(warBoxNow());
-    await request("PUT", PREFS, mark);
-    await waitFor(() => expect(warBoxNow().checked).toBe(true));
-    await pause();
-
-    mark = calls.length;
-    await user.click(farmBoxNow());
-    const put = await request("PUT", PREFS, mark);
-    expect(preferencesOf(put)).toEqual(
-      withDefaults({ strategy: "balanced", war_auto: true, farm_mode: "on_demand" }),
-    );
-  });
-
   it("keeps the war keys when Stratégie saves its choices, and posts the same plan body", async () => {
     const home = { war_auto: true, war_windows: [MANUAL_A, MANUAL_B], strategy: "defense" };
     installFetch(world({ prefs: { home }, detected: [DETECTED_API] }));

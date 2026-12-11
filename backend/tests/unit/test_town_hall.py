@@ -83,7 +83,7 @@ TOWN_HALL_TASK = make_task(TOWN_HALL, duration_s=2 * DAY, tags=("town_hall",))
 
 
 def discounted(end: int, *, lane: str = "builder", pct: int = 40) -> Modifier:
-    return Modifier(NOW - HOUR, end, lane, pct, 100)
+    return Modifier(NOW - HOUR, end, lane, pct)
 
 
 def test_edge_start_is_the_last_second_before_the_end_of_the_reduction() -> None:
@@ -149,7 +149,7 @@ def test_a_running_hero_level_counts_once_it_ends_before_the_town_hall(
 
 
 def test_start_at_fixes_the_task_at_the_first_accepted_start_from_its_instant() -> None:
-    hall = make_task(TOWN_HALL, cost={"gold": 100})
+    hall = make_task(TOWN_HALL)
     problem = make_problem(
         tasks=(hall,),
         lanes={"builder": 1},
@@ -162,7 +162,6 @@ def test_start_at_fixes_the_task_at_the_first_accepted_start_from_its_instant() 
         assert forced == (hall,)
         job = next(job for job in fixed.frozen if job.task_id == TOWN_HALL)
         assert (job.start, job.end) == (start, start + hall.duration_s)
-        assert fixed.resources.initial["gold"] == problem.resources.initial["gold"] - 100
 
 
 @pytest.mark.parametrize(

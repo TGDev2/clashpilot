@@ -248,7 +248,7 @@ def tracked_section(before: Measure) -> list[str]:
     if not tracked:
         return [*lines, "La mesure avant ne porte pas de mesure en mode suivi."]
     lines += [
-        "Variante informative de la mesure avant (stocks et revenus suivis), jamais comparée.",
+        "Variante informative de la mesure avant (mode suivi), jamais comparée.",
         "",
     ]
     rows = []

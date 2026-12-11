@@ -189,46 +189,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/villages/{village_id}/farm-rate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Farm Rate
-         * @description The declared farm rates and the ones observed between the last two manual inputs.
-         */
-        get: operations["get_farm_rate_api_villages__village_id__farm_rate_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/villages/{village_id}/forecast": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Forecast
-         * @description Stocks, funding dates, saturation, blocking resource, walls and effort of the latest plan.
-         */
-        get: operations["get_forecast_api_villages__village_id__forecast_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/villages/{village_id}/gems/compare": {
         parameters: {
             query?: never;
@@ -240,7 +200,7 @@ export interface paths {
         put?: never;
         /**
          * Post Gems Compare
-         * @description Rank keeping the gems against finishing each running job; price the helpers' upgrades.
+         * @description Rank keeping the gems against finishing each running job with them.
          */
         post: operations["post_gems_compare_api_villages__village_id__gems_compare_post"];
         delete?: never;
@@ -300,7 +260,7 @@ export interface paths {
         get: operations["get_manual_api_villages__village_id__manual_get"];
         /**
          * Put Manual
-         * @description Replace the typed-in state of a village; each typed resource adds a row to its history.
+         * @description Replace the typed-in state of a village.
          */
         put: operations["put_manual_api_villages__village_id__manual_put"];
         post?: never;
@@ -422,11 +382,9 @@ export interface paths {
          *
          *     `next_login_at` is the earliest planned start not before now; every planned assignment
          *     starting then is a `start` action. If it is later than now, a `wait` action comes first.
-         *     `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
-         *     (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
-         *     The overdue starts (E37: planned since the plan's now, before now, not marked as launched in
-         *     the journal, ended less than a day ago) come first as `overdue` actions, and their costs
-         *     count in `farm_targets`.
+         *     `critical_alerts` names the critical chains and lanes standing idle now. The overdue starts
+         *     (E37: planned since the plan's now, before now, not marked as launched in the journal, ended
+         *     less than a day ago) come first as `overdue` actions.
          */
         get: operations["get_recommendations_api_villages__village_id__recommendations_now_get"];
         put?: never;
@@ -670,10 +628,6 @@ export interface components {
             advantages: components["schemas"]["Explained"][];
             /** At */
             at: number;
-            /** Cost */
-            cost?: {
-                [key: string]: number;
-            } | null;
             counterfactual: components["schemas"]["Counterfactual"] | null;
             /** Critical */
             critical?: boolean | null;
@@ -721,15 +675,6 @@ export interface components {
             status: "planned" | "frozen";
             /** Task Id */
             task_id: string;
-        };
-        /** BlockingOut */
-        BlockingOut: {
-            /** Delayed S */
-            delayed_s: number;
-            /** Resource */
-            resource: string;
-            /** Tasks */
-            tasks: string[];
         };
         /**
          * ChainStoppedOut
@@ -812,13 +757,9 @@ export interface components {
         };
         /**
          * ConsequenceOut
-         * @description `job_shortened` carries the job and its two ends, `resource_filled` the two stocks.
+         * @description `job_shortened` carries the job and its two ends.
          */
         ConsequenceOut: {
-            /** After */
-            after?: number | null;
-            /** Before */
-            before?: number | null;
             /** Code */
             code: string;
             /** End After */
@@ -827,8 +768,6 @@ export interface components {
             end_before?: number | null;
             /** Message */
             message: string;
-            /** Resource */
-            resource?: string | null;
             /** Task Id */
             task_id?: string | null;
         };
@@ -938,15 +877,6 @@ export interface components {
             /** To Level */
             to_level: number;
         };
-        /** DeclaredRate */
-        DeclaredRate: {
-            /** Expected */
-            expected: number;
-            /** High */
-            high: number;
-            /** Low */
-            low: number;
-        };
         /**
          * DetectedWarWindow
          * @description A war read from the official API (`api`) or estimated from the league rounds.
@@ -982,25 +912,6 @@ export interface components {
             upgraded: components["schemas"]["UpgradedOut"][];
             /** Village Id */
             village_id: string;
-        };
-        /**
-         * EffortOut
-         * @description Remaining cost of the goal (`scope` goal) or of every task (`scope` plan).
-         */
-        EffortOut: {
-            /** Cost */
-            cost: {
-                [key: string]: number;
-            };
-            /** Farm Hours */
-            farm_hours: {
-                [key: string]: components["schemas"]["ScenarioEstimates"];
-            };
-            /**
-             * Scope
-             * @enum {string}
-             */
-            scope: "goal" | "plan";
         };
         /** EnginesOut */
         EnginesOut: {
@@ -1069,79 +980,6 @@ export interface components {
             /** Value */
             value?: unknown;
         };
-        /** FarmPaymentOut */
-        FarmPaymentOut: {
-            /** At */
-            at: number;
-            /** Cost */
-            cost: {
-                [key: string]: number;
-            };
-            /** Name */
-            name: string;
-            /** Task Id */
-            task_id: string;
-        };
-        /**
-         * FarmRateOut
-         * @description `declared`: the typed-in rates; `observed`: per hour from the last two stock inputs.
-         */
-        FarmRateOut: {
-            /** Declared */
-            declared: {
-                [key: string]: components["schemas"]["DeclaredRate"];
-            };
-            /** Observed */
-            observed: {
-                [key: string]: components["schemas"]["Estimate"];
-            };
-        };
-        /**
-         * FarmTargetsOut
-         * @description What to farm before `session_end` for the payments planned until then (E34).
-         */
-        FarmTargetsOut: {
-            /** Payments */
-            payments: components["schemas"]["FarmPaymentOut"][];
-            /** Session End */
-            session_end: number;
-            /** Totals */
-            totals: {
-                [key: string]: number;
-            };
-        };
-        /** ForecastOut */
-        ForecastOut: {
-            blocking: components["schemas"]["BlockingOut"] | null;
-            effort: components["schemas"]["EffortOut"];
-            /** Funding */
-            funding: components["schemas"]["FundingOut"][];
-            /** Horizon End */
-            horizon_end: number;
-            /** Now */
-            now: number;
-            /** Plan Id */
-            plan_id: number;
-            /** Saturation */
-            saturation: components["schemas"]["SaturationOut"][];
-            /** Series */
-            series: {
-                [key: string]: components["schemas"]["SeriesPoint"][];
-            };
-            /** Step S */
-            step_s: number;
-            /** Walls */
-            walls: components["schemas"]["WallOut"][];
-        };
-        /**
-         * FundingOut
-         * @description When the stock first covers the task's cost: `low` earliest (income high), `high` latest.
-         */
-        FundingOut: {
-            funded_at: components["schemas"]["ScenarioEstimates"] | null;
-            /** Task Id */
-            task_id: string;
-        };
         /** GameDataUpdatedIn */
         GameDataUpdatedIn: {
             /** At */
@@ -1171,24 +1009,6 @@ export interface components {
             /** Profile */
             profile?: ("fast" | "repro") | null;
         };
-        /** GemsComparisonOut */
-        GemsComparisonOut: {
-            helpers: components["schemas"]["HelpersOut"];
-            /** Options */
-            options: components["schemas"]["OptionOut"][];
-            proof: components["schemas"]["ProofOut"] | null;
-            /** Reasons */
-            reasons: components["schemas"]["ReasonOut"][];
-            /** Reference Plan Id */
-            reference_plan_id: number;
-            /** Scope */
-            scope: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "unsupported" | "unavailable";
-        };
         /**
          * GoalRef
          * @description Reach `level` on the item `data_id`.
@@ -1203,39 +1023,6 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /**
-         * HelperOptionOut
-         * @description An upgrade priced by `helper_upgrade`; its effect has no rule, so no score.
-         */
-        HelperOptionOut: {
-            /** Consequences */
-            consequences: components["schemas"]["ConsequenceOut"][];
-            /** Cost */
-            cost: {
-                [key: string]: number;
-            };
-            /** Data Id */
-            data_id: number;
-            /** From Level */
-            from_level: number;
-            reliability: components["schemas"]["Reliability"];
-            /** Score Delta */
-            score_delta: number | null;
-            /** To Level */
-            to_level: number;
-        };
-        /** HelpersOut */
-        HelpersOut: {
-            /** Options */
-            options: components["schemas"]["HelperOptionOut"][];
-            /** Reasons */
-            reasons: components["schemas"]["ReasonOut"][];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "unsupported";
         };
         /** HeroLevelOut */
         HeroLevelOut: {
@@ -1283,7 +1070,7 @@ export interface components {
         };
         /**
          * ItemUsedIn
-         * @description `task_id`: the started job of a book, null for a potion or a rune.
+         * @description `task_id`: the started job of a book, null for a potion.
          */
         ItemUsedIn: {
             /** At */
@@ -1443,51 +1230,19 @@ export interface components {
             events: {
                 [key: string]: unknown;
             }[];
-            /** Farm Rate */
-            farm_rate: {
-                [key: string]: {
-                    [key: string]: number;
-                };
-            };
-            /** Gold Pass */
-            gold_pass: {
-                [key: string]: unknown;
-            };
             /** Magic Items */
             magic_items: {
                 [key: string]: number;
             };
-            /** Resources */
-            resources: {
-                [key: string]: components["schemas"]["ManualResourceOut"];
-            };
             /**
              * Source
              * @default manual
              */
             source: string;
-            /** Storage Override */
-            storage_override: {
-                [key: string]: number;
-            };
             /** Updated At */
             updated_at: number | null;
             /** Village Id */
             village_id: string;
-        };
-        /** ManualResourceOut */
-        ManualResourceOut: {
-            /** As Of */
-            as_of: number;
-            /**
-             * Source
-             * @default manual
-             */
-            source: string;
-            /** Status */
-            status: string;
-            /** Value */
-            value: number;
         };
         /**
          * OptionOut
@@ -1579,10 +1334,6 @@ export interface components {
             /** Plan Id */
             plan_id: number;
             proof?: components["schemas"]["ProofOut"] | null;
-            /** Remaining Cost */
-            remaining_cost?: {
-                [key: string]: number;
-            } | null;
             /** Value Gained */
             value_gained?: number | null;
         };
@@ -1606,12 +1357,6 @@ export interface components {
             engine: string;
             /** Excluded */
             excluded: components["schemas"]["ExcludedOut"][];
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             goal?: components["schemas"]["GoalRef"] | null;
             /** Horizon Days */
             horizon_days: number;
@@ -1672,12 +1417,6 @@ export interface components {
             critical_path: boolean;
             /** Engine */
             engine?: string | null;
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             goal?: components["schemas"]["GoalRef"] | null;
             /** Horizon Days */
             horizon_days?: number | null;
@@ -1726,12 +1465,6 @@ export interface components {
             critical_path: boolean;
             /** Detected War Windows */
             detected_war_windows?: components["schemas"]["DetectedWarWindow"][];
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             /** Strategy */
             strategy?: string | null;
             /** Town Hall Skip Lanes */
@@ -1830,7 +1563,6 @@ export interface components {
             actions: components["schemas"]["ActionOut"][];
             /** Critical Alerts */
             critical_alerts: (components["schemas"]["ChainStoppedOut"] | components["schemas"]["LaneStoppedOut"])[];
-            farm_targets?: components["schemas"]["FarmTargetsOut"] | null;
             /** Fictional */
             fictional: boolean;
             /** Now */
@@ -1904,28 +1636,6 @@ export interface components {
             /** Until */
             until: number;
         };
-        /**
-         * ResourcesCorrectedIn
-         * @description `resources`: whole units observed at `at`.
-         */
-        ResourcesCorrectedIn: {
-            /** At */
-            at?: number | null;
-            /**
-             * Dry Run
-             * @default false
-             */
-            dry_run: boolean;
-            /** Resources */
-            resources: {
-                [key: string]: number;
-            };
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "resources_corrected";
-        };
         /** RunningJobOut */
         RunningJobOut: {
             /** Data Id */
@@ -1946,26 +1656,6 @@ export interface components {
             /** Village */
             village: string;
         };
-        /**
-         * SaturationOut
-         * @description The stock sits at its cap over `[start, end)` under the expected income.
-         */
-        SaturationOut: {
-            /** End */
-            end: number;
-            /** Resource */
-            resource: string;
-            /** Spilled */
-            spilled: number;
-            /** Start */
-            start: number;
-        };
-        /** ScenarioEstimates */
-        ScenarioEstimates: {
-            expected: components["schemas"]["Estimate"];
-            high: components["schemas"]["Estimate"];
-            low: components["schemas"]["Estimate"];
-        };
         /** ScenarioFiguresOut */
         ScenarioFiguresOut: {
             /** Finished Count */
@@ -1979,10 +1669,6 @@ export interface components {
             /** Name */
             name: string;
             proof?: components["schemas"]["ProofOut"] | null;
-            /** Remaining Cost */
-            remaining_cost?: {
-                [key: string]: number;
-            } | null;
             /** Scenario Id */
             scenario_id: number;
             /**
@@ -2102,17 +1788,6 @@ export interface components {
             tz: string;
             /** Weekly */
             weekly: components["schemas"]["WeeklyWindow"][];
-        };
-        /**
-         * SeriesPoint
-         * @description The stock (units) at `t` under each income.
-         */
-        SeriesPoint: {
-            expected: components["schemas"]["Estimate"];
-            high: components["schemas"]["Estimate"];
-            low: components["schemas"]["Estimate"];
-            /** T */
-            t: number;
         };
         /** SnapshotImportedIn */
         SnapshotImportedIn: {
@@ -2371,12 +2046,6 @@ export interface components {
              * @default false
              */
             critical_path: boolean;
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             /** Strategy */
             strategy?: string | null;
             /** Town Hall Skip Lanes */
@@ -2399,10 +2068,6 @@ export interface components {
             format_version: string;
             /** Items */
             items: components["schemas"]["VillageItemOut"][];
-            /** Resources */
-            resources: {
-                [key: string]: components["schemas"]["Provenance"];
-            };
             /** Running */
             running: components["schemas"]["RunningJobOut"][];
             /** Snapshot Id */
@@ -2417,26 +2082,6 @@ export interface components {
             village_id: string;
             /** Warnings */
             warnings: string[];
-        };
-        /**
-         * WallOut
-         * @description Upgrade wall `instance` of `data_id` to `level` at `at`, paid from the excess.
-         */
-        WallOut: {
-            /** At */
-            at: number;
-            /** Cost */
-            cost: {
-                [key: string]: number;
-            };
-            /** Data Id */
-            data_id: number;
-            /** Instance */
-            instance: number;
-            /** Level */
-            level: number;
-            /** Name */
-            name: string;
         };
         /**
          * WarWindow
@@ -2471,21 +2116,9 @@ export interface components {
             reasons: components["schemas"]["Explained"][];
         };
         /**
-         * FarmRate
-         * @description Income per hour, in three scenarios.
-         */
-        FarmRate: {
-            /** Expected */
-            expected: number;
-            /** High */
-            high: number;
-            /** Low */
-            low: number;
-        };
-        /**
          * ManualEvent
-         * @description A bonus or reduction active on one lane of `base` between `start` and `end` (100 = no
-         *     effect).
+         * @description A duration bonus active on one lane of `base` between `start` and `end`: a task started
+         *     then lasts `duration_pct` percent of its duration (100 = no effect).
          */
         ManualEvent: {
             /**
@@ -2494,8 +2127,6 @@ export interface components {
              * @enum {string}
              */
             base: "home" | "builder";
-            /** Cost Pct */
-            cost_pct: number;
             /** Duration Pct */
             duration_pct: number;
             /** End */
@@ -2506,21 +2137,6 @@ export interface components {
             lane: string;
             /** Start */
             start: number;
-        };
-        /**
-         * ManualResource
-         * @description A typed-in stock. Never `unknown`: an absent entry is what means unknown.
-         */
-        ManualResource: {
-            /** As Of */
-            as_of: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "confirmed" | "estimated";
-            /** Value */
-            value: number;
         };
     };
     responses: never;
@@ -2966,97 +2582,6 @@ export interface operations {
             };
         };
     };
-    get_farm_rate_api_villages__village_id__farm_rate_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                village_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FarmRateOut"];
-                };
-            };
-            /** @description Code village_not_found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_forecast_api_villages__village_id__forecast_get: {
-        parameters: {
-            query?: {
-                horizon_days?: number;
-            };
-            header?: never;
-            path: {
-                village_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForecastOut"];
-                };
-            };
-            /** @description Code village_not_found or no_plan. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Code missing_input or no_active_pack. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     post_gems_compare_api_villages__village_id__gems_compare_post: {
         parameters: {
             query?: never;
@@ -3078,7 +2603,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GemsComparisonOut"];
+                    "application/json": components["schemas"]["ComparisonOut"];
                 };
             };
             /** @description Code village_not_found or no_plan. */
@@ -3264,24 +2789,8 @@ export interface operations {
                     builders_total?: number | null;
                     /** Events */
                     events?: components["schemas"]["ManualEvent"][];
-                    /** Farm Rate */
-                    farm_rate?: {
-                        [key: string]: components["schemas"]["FarmRate"];
-                    };
-                    /** Gold Pass */
-                    gold_pass?: {
-                        [key: string]: unknown;
-                    };
                     /** Magic Items */
                     magic_items?: {
-                        [key: string]: number;
-                    };
-                    /** Resources */
-                    resources?: {
-                        [key: string]: components["schemas"]["ManualResource"];
-                    };
-                    /** Storage Override */
-                    storage_override?: {
                         [key: string]: number;
                     };
                 };
@@ -3480,7 +2989,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TaskStartedIn"] | components["schemas"]["TaskFinishedIn"] | components["schemas"]["PriorityChangedIn"] | components["schemas"]["ItemUsedIn"] | components["schemas"]["ResourcesCorrectedIn"] | components["schemas"]["ScheduleChangedIn"] | components["schemas"]["GameDataUpdatedIn"] | components["schemas"]["SnapshotImportedIn"];
+                "application/json": components["schemas"]["TaskStartedIn"] | components["schemas"]["TaskFinishedIn"] | components["schemas"]["PriorityChangedIn"] | components["schemas"]["ItemUsedIn"] | components["schemas"]["ScheduleChangedIn"] | components["schemas"]["GameDataUpdatedIn"] | components["schemas"]["SnapshotImportedIn"];
             };
         };
         responses: {

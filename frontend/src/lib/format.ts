@@ -92,10 +92,3 @@ export function laneSubject(
 export function resourceLabel(key: string): string {
   return (fr.resources as Record<string, string>)[key] ?? key;
 }
-
-/** Amounts by resource key as one text ("Or 2 200 000, Élixir 50 000"); "" when there is none. */
-export function formatCost(cost: Record<string, number>): string {
-  return Object.entries(cost)
-    .map(([resource, amount]) => `${resourceLabel(resource)} ${formatNumber(amount)}`)
-    .join(", ");
-}

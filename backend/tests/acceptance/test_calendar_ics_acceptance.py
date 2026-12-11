@@ -95,22 +95,8 @@ def export_doc(*, timestamp: int, hero_timer: int) -> dict[str, Any]:
     }
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW - HOUR}
-
-
 MANUAL: dict[str, Any] = {
-    "resources": {
-        "gold": resource(100_000),
-        "elixir": resource(50_000),
-        "dark_elixir": resource(5_000),
-    },
     "builders_total": 3,
-    "farm_rate": {
-        "gold": {"low": 500, "expected": 1000, "high": 1500},
-        "elixir": {"low": 500, "expected": 1000, "high": 1500},
-        "dark_elixir": {"low": 10, "expected": 20, "high": 30},
-    },
 }
 
 PROFILE: dict[str, Any] = {

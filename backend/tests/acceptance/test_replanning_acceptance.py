@@ -5,7 +5,7 @@ SPEC ADR-4 and ADR-7; brief constraint 8 (no retroactive change).
 Frozen with the task. They describe `POST /api/villages/{id}/plans/{plan_id}/events` and
 `GET /api/villages/{id}/journal` end to end over HTTP, on the fictional pack
 `backend/tests/fixtures/packs/fictional_pack_items.json` (the fictional pack with invented rules
-for books, potions and runes), with engine `rollout`, profile `repro` and the fields of
+for books and potions), with engine `rollout`, profile `repro` and the fields of
 `TEST_CONFIG` as `Settings.planner_overrides`.
 
 Shapes that the task text leaves open are fixed here:
@@ -15,8 +15,7 @@ Shapes that the task text leaves open are fixed here:
   of `Objective` by name, used as given (an explicit `perturbation` included). The frozen E05
   OpenAPI guard refuses any schema property named like a login, `logins` included: `objective`
   stays a free mapping in the schema. `item_used`: `{item, task_id, at}`, `task_id` null for a
-  potion or a rune. `resources_corrected`: `{resources}`, whole units per resource, observed at
-  the event. `schedule_changed` and `snapshot_imported` carry no field: they read the stored
+  potion. `schedule_changed` and `snapshot_imported` carry no field: they read the stored
   schedule profile and the latest imported snapshot. `game_data_updated`: `{pack_id}`; the tests
   install and activate that pack before posting. An event without `at` happens at the clock's now.
 - The event is posted on the latest plan. A 200 answers `plan_id` (the new plan, which
@@ -34,8 +33,8 @@ Shapes that the task text leaves open are fixed here:
 - A job already started keeps its task id as `FrozenJob.task_id`. A job running at the new now is
   listed in the plan as a `frozen` assignment; a job that has ended may be left out, and when it is
   listed it keeps its start, its lane slot and its real end.
-- A rune used at the new now gives a `Problem` whose initial stock of its resource is the cap, and
-  `resources_corrected` gives a `Problem` whose initial stock is the corrected value.
+- The plan reads no resource: the resource inputs and the events that only changed them were
+  removed from this frozen file, and so was the cost of a start in the journal (T07).
 - `GET plans/latest` carries `stale`. `GET journal` answers the rows as a JSON list or under
   `entries`, each `{type, at, task_id, payload, plan_id}`; `task_id` is null for an event without
   task. A refused event changes nothing: same latest plan, same journal, same stored plans.
@@ -126,7 +125,6 @@ NEW_OBJECTIVE = {
     "idle": 1.0,
     "night": 0.5,
     "logins": 0.2,
-    "spill": 0.0,
     "perturbation": 0.0,
     "preferred": 0.0,
 }
@@ -257,8 +255,8 @@ def base_export(*, timestamp: int = EXPORTED_AT) -> dict[str, Any]:
     }
 
 
-def items_export(*, storage: bool = False) -> dict[str, Any]:
-    """Two mortars and a spell running; with `storage`, a gold storage of 9000."""
+def items_export() -> dict[str, Any]:
+    """Two mortars and a spell running."""
     buildings: list[dict[str, Any]] = [
         {"data": TOWN_HALL, "lvl": 2},
         {"data": HUT, "lvl": 1},
@@ -268,8 +266,6 @@ def items_export(*, storage: bool = False) -> dict[str, Any]:
         {"data": MORTAR, "lvl": 1, "timer": 36000 + HOUR},
         {"data": MORTAR, "lvl": 1, "timer": 72000 + HOUR},
     ]
-    if storage:
-        buildings.append({"data": STORAGE, "lvl": 2})
     return {
         "tag": TAG,
         "timestamp": EXPORTED_AT,
@@ -300,27 +296,8 @@ def slack_export() -> dict[str, Any]:
     }
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-
-def manual_doc(
-    *,
-    builders: int = 3,
-    gold: int = 100_000,
-    magic_items: dict[str, int] | None = None,
-) -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
-    return {
-        "resources": {
-            "gold": resource(gold),
-            "elixir": resource(50_000),
-            "dark_elixir": resource(5_000),
-        },
-        "builders_total": builders,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
-        "magic_items": magic_items or {},
-    }
+def manual_doc(*, builders: int = 3, magic_items: dict[str, int] | None = None) -> dict[str, Any]:
+    return {"builders_total": builders, "magic_items": magic_items or {}}
 
 
 def profile_doc(
@@ -600,14 +577,6 @@ def duration_of(pack: dict[str, Any], task_id: str) -> int:
     raise AssertionError(f"no pack row for {task_id}")
 
 
-def cost_of(pack: dict[str, Any], task_id: str) -> dict[str, int]:
-    data_id, to_level = klass(task_id)
-    for row in pack["levels"]:
-        if (row["data_id"], row["level"]) == (data_id, to_level):
-            return {name: int(amount) for name, amount in row["cost"].items() if amount}
-    raise AssertionError(f"no pack row for {task_id}")
-
-
 def first_login(plan: dict[str, Any]) -> tuple[int, set[str]]:
     start = min(entry["start"] for entry in planned(plan))
     return start, {entry["task_id"] for entry in planned(plan) if entry["start"] == start}
@@ -644,8 +613,6 @@ def test_every_event_type_answers_the_replanning_report(tmp_path: Path) -> None:
     replan(v, {"type": "priority_changed", "objective": NEW_OBJECTIVE})
     v.clock.set(NOW + 720)
     replan(v, item_used("research_potion", None, NOW + 720))
-    v.clock.set(NOW + 780)
-    replan(v, {"type": "resources_corrected", "resources": {"gold": 50_000}})
     v.clock.set(NOW + 840)
     put_schedule(v.client, profile_doc(sleep=("22:00", "07:00")))
     replan(v, {"type": "schedule_changed"})
@@ -784,10 +751,6 @@ def test_no_event_moves_a_started_job(tmp_path: Path) -> None:
     jobs[TOWN_HALL_TO_3] = placed(frozen(latest(v))[TOWN_HALL_TO_3])
     assert jobs[TOWN_HALL_TO_3][:2] == (NOW, NOW + duration_of(items_pack(), TOWN_HALL_TO_3))
 
-    v.clock.set(NOW + 60)
-    replan(v, {"type": "resources_corrected", "resources": {"elixir": 40_000}})
-    check_kept(latest(v), jobs)
-
     v.clock.set(NOW + 120)
     replan(v, {"type": "priority_changed", "objective": NEW_OBJECTIVE})
     check_kept(latest(v), jobs)
@@ -855,34 +818,6 @@ def test_task_finished_early_frees_the_lane_and_advances_the_next_task(tmp_path:
     assert change["before"]["start"] == troop["start"]
     assert change["after"]["start"] == moved["start"]
     check_valid(problem, after)
-
-
-# --------------------------------------------------------------------------- resources
-
-
-def test_resources_corrected_down_delays_an_unfunded_task(tmp_path: Path) -> None:
-    v = village(tmp_path)
-    plan = create_plan(v)
-    pack = items_pack()
-    funded_now = [
-        e["task_id"]
-        for e in planned(plan)
-        if e["start"] == NOW and cost_of(pack, e["task_id"]).get("gold", 0) > 0
-    ]
-    assert funded_now, planned(plan)
-
-    with spying() as spy:
-        replan(v, {"type": "resources_corrected", "resources": {"gold": 0}})
-    problem = spy.last.problem
-    after = latest(v)
-
-    assert problem.resources.initial["gold"] == 0
-    starts = {e["task_id"]: e["start"] for e in planned(after)}
-    for task_id in funded_now:
-        assert task_id not in starts or starts[task_id] > NOW, (task_id, starts.get(task_id))
-    assert any(task_id in starts for task_id in funded_now)
-    result = check_valid(problem, after)
-    assert "insufficient_funds" not in {violation.code for violation in result.violations}
 
 
 # --------------------------------------------------------------------------- schedule
@@ -985,10 +920,10 @@ def test_an_item_without_pack_rule_is_a_422_unsupported_item_and_changes_nothing
     v = village(tmp_path, export=items_export())
     create_plan(v)
     assert "book_of_heroes" not in items_pack()["rules"]
-    assert "rune_of_elixir" not in items_pack()["rules"]
+    assert "elixir_charm" not in items_pack()["rules"]
 
     refused(v, item_used("book_of_heroes", MORTAR_SHORT, NOW), 422, "unsupported_item")
-    refused(v, item_used("rune_of_elixir", None, NOW), 422, "unsupported_item")
+    refused(v, item_used("elixir_charm", None, NOW), 422, "unsupported_item")
 
 
 def test_a_book_ends_a_running_building_job_at_at(tmp_path: Path) -> None:
@@ -1104,26 +1039,6 @@ def test_a_research_potion_speeds_up_the_running_lab_job_only(tmp_path: Path) ->
     check_valid(spy.last.problem, after)
 
 
-def test_a_rune_of_gold_fills_the_gold_storage_at_at(tmp_path: Path) -> None:
-    v = village(tmp_path, export=items_export(storage=True), manual=manual_doc(gold=1000))
-    with spying() as first:
-        create_plan(v)
-    initial = first.last.problem.resources
-    assert initial.cap["gold"] == 9000
-    assert initial.initial["gold"] < 9000
-
-    with spying() as spy:
-        replan(v, item_used("rune_of_gold", None, NOW))
-    problem = spy.last.problem
-
-    assert problem.resources.cap["gold"] == 9000
-    assert problem.resources.initial["gold"] == 9000
-    for name, amount in initial.initial.items():
-        if name != "gold":
-            assert problem.resources.initial[name] == amount, name
-    check_valid(problem, latest(v))
-
-
 # --------------------------------------------------------------------------- dry run and errors
 
 
@@ -1178,7 +1093,7 @@ def test_every_event_adds_a_journal_row_newest_first(tmp_path: Path) -> None:
 
     first = replan(v, task_started(CANNON_TO_3, NOW))
     v.clock.set(NOW + 600)
-    second = replan(v, {"type": "resources_corrected", "resources": {"gold": 90_000}})
+    second = replan(v, {"type": "schedule_changed"})
     v.clock.set(NOW + 1200)
     third = replan(v, {"type": "priority_changed", "objective": NEW_OBJECTIVE})
 
@@ -1188,17 +1103,13 @@ def test_every_event_adds_a_journal_row_newest_first(tmp_path: Path) -> None:
             assert key in row, (key, row)
     assert [row["type"] for row in rows] == [
         "priority_changed",
-        "resources_corrected",
+        "schedule_changed",
         "task_started",
     ]
     assert [row["at"] for row in rows] == [NOW + 1200, NOW + 600, NOW]
     assert [row["task_id"] for row in rows] == [None, None, CANNON_TO_3]
     for row, report in zip(rows, (third, second, first), strict=True):
         assert row["plan_id"] in (report["previous_plan_id"], report["plan_id"]), row
-    cost = rows[2]["payload"]["cost"]
-    assert {name: amount for name, amount in cost.items() if amount} == cost_of(
-        items_pack(), CANNON_TO_3
-    )
 
 
 # --------------------------------------------------------------------------- new snapshot

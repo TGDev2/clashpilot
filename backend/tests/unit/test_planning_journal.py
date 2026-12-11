@@ -12,9 +12,7 @@ from clashpilot.ingest.state import ManualState, VillageSnapshot
 from clashpilot.planning.compile import (
     JobFact,
     JournalState,
-    Payment,
     RunningRef,
-    StockFact,
     compile_problem,
     running_jobs,
 )
@@ -29,12 +27,11 @@ EXPORTED_AT = NOW - HOUR
 ITEMS_PACK = (
     Path(__file__).resolve().parents[1] / "fixtures" / "packs" / "fictional_pack_items.json"
 )
-TOWN_HALL, HUT, LAB, CANNON, STORAGE, MORTAR, SPELL = (
+TOWN_HALL, HUT, LAB, CANNON, MORTAR, SPELL = (
     9000001,
     9000002,
     9000003,
     9000004,
-    9000005,
     9000008,
     9000009,
 )
@@ -45,7 +42,7 @@ def pack() -> GamePack:
     return load_pack(json.loads(ITEMS_PACK.read_text(encoding="utf-8")))
 
 
-def export(*, storage: int | None = None) -> VillageSnapshot:
+def export() -> VillageSnapshot:
     buildings: list[dict[str, Any]] = [
         {"data": TOWN_HALL, "lvl": 2},
         {"data": HUT, "lvl": 1},
@@ -55,8 +52,6 @@ def export(*, storage: int | None = None) -> VillageSnapshot:
         {"data": MORTAR, "lvl": 1, "timer": 36000 + HOUR},
         {"data": MORTAR, "lvl": 1, "timer": 72000 + HOUR},
     ]
-    if storage is not None:
-        buildings.append({"data": STORAGE, "lvl": storage})
     document = {
         "tag": "#UNIT11",
         "timestamp": EXPORTED_AT,
@@ -66,23 +61,8 @@ def export(*, storage: int | None = None) -> VillageSnapshot:
     return parse_export(document, EXPORTED_AT)
 
 
-def manual(gold: int = 100_000, as_of: int = EXPORTED_AT) -> ManualState:
-    rate = {"low": 0, "expected": 1000, "high": 1000}
-    names = ("gold", "elixir", "dark_elixir")
-    return ManualState.model_validate(
-        {
-            "resources": {
-                name: {
-                    "value": gold if name == "gold" else 50_000,
-                    "status": "confirmed",
-                    "as_of": as_of,
-                }
-                for name in names
-            },
-            "builders_total": 3,
-            "farm_rate": dict.fromkeys(names, rate),
-        }
-    )
+def manual() -> ManualState:
+    return ManualState.model_validate({"builders_total": 3})
 
 
 def profile() -> ScheduleProfile:
@@ -103,10 +83,9 @@ def started(
     *,
     slot: int = 0,
     end: int | None = None,
-    cost: dict[str, int] | None = None,
     lane: str = "builder",
 ) -> JournalEntry:
-    payload = {"lane": lane, "lane_slot": slot, "end": end or at + 600, "cost": cost or {}}
+    payload = {"lane": lane, "lane_slot": slot, "end": end or at + 600}
     return JournalEntry(entry_id, "task_started", at, name, payload)
 
 
@@ -117,28 +96,22 @@ def item(entry_id: int, at: int, payload: dict[str, Any], task: str | None = Non
 # --------------------------------------------------------------------------- replay
 
 
-def test_a_start_after_the_export_is_a_journal_job_and_a_payment() -> None:
+def test_a_start_after_the_export_is_a_journal_job() -> None:
     state, known = replay(
-        [started(1, f"{CANNON}:0:3", NOW, slot=2, end=NOW + 1800, cost={"gold": 2000})],
-        [],
-        EXPORTED_AT,
+        [started(1, f"{CANNON}:0:3", NOW, slot=2, end=NOW + 1800)], [], EXPORTED_AT
     )
 
     assert known[f"{CANNON}:0:3"] == KnownJob(
         f"{CANNON}:0:3", "builder", NOW + 1800, NOW, 2, journal=True
     )
-    assert state.jobs == (JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 2),)
-    assert state.payments == (Payment(NOW, {"gold": 2000}),)
+    assert state == JournalState(jobs=(JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 2),))
 
 
-def test_a_start_before_the_export_moves_no_job_but_its_cost_was_paid() -> None:
-    state, known = replay(
-        [started(1, f"{CANNON}:0:3", EXPORTED_AT - 60, cost={"gold": 2000})], [], EXPORTED_AT
-    )
+def test_a_start_before_the_export_moves_no_job() -> None:
+    state, known = replay([started(1, f"{CANNON}:0:3", EXPORTED_AT - 60)], [], EXPORTED_AT)
 
     assert known == {}
-    assert state.jobs == ()
-    assert state.payments == (Payment(EXPORTED_AT - 60, {"gold": 2000}),)
+    assert state == JournalState()
 
 
 def test_a_potion_speeds_up_the_jobs_running_on_its_lane_only() -> None:
@@ -179,13 +152,21 @@ def test_a_book_or_a_finish_ends_a_running_job_at_its_date_never_later() -> None
     assert state.jobs == (JobFact("a:0:2", NOW + 10),)
 
 
-def test_runes_and_corrections_are_stock_observations() -> None:
-    rune = item(1, NOW, {"item": "rune_of_gold", "effect": "rune", "resource": "gold", "value": 9})
-    fix = JournalEntry(2, "resources_corrected", NOW + 5, None, {"resources": {"elixir": 7}})
+def test_rows_stored_by_an_older_version_replay_without_their_economy() -> None:
+    old_start = JournalEntry(
+        1,
+        "task_started",
+        NOW,
+        f"{CANNON}:0:3",
+        {"lane": "builder", "lane_slot": 1, "end": NOW + 1800, "cost": {"gold": 2000}},
+    )
+    retired_item = item(2, NOW, {"item": "old_item", "effect": "retired", "value": 9})
+    retired_row = JournalEntry(3, "retired_type", NOW + 5, None, {"resources": {"elixir": 7}})
 
-    state, _ = replay([fix, rune], [], EXPORTED_AT)
+    state, known = replay([retired_row, retired_item, old_start], [], EXPORTED_AT)
 
-    assert state.stock == (StockFact("gold", NOW, 9), StockFact("elixir", NOW + 5, 7))
+    assert state == JournalState(jobs=(JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 1),))
+    assert set(known) == {f"{CANNON}:0:3"}
 
 
 def test_the_objective_is_the_one_of_the_latest_priority() -> None:
@@ -235,34 +216,3 @@ def test_a_journal_job_keeps_its_id_dates_and_slot() -> None:
     assert {jobs[SHORT].lane_slot, jobs[LONG].lane_slot} == {0, 1}
     assert f"{CANNON}:0:3" not in {task.id for task in problem.tasks}
     assert f"{CANNON}:0:3" in next(t for t in problem.tasks if t.id == f"{CANNON}:0:4").requires
-
-
-def test_the_stock_pays_the_journal_starts_after_the_latest_observation() -> None:
-    # 1000 gold at EXPORTED_AT, 1000 per hour; 1500 paid one hour later; 300 paid before.
-    journal = JournalState(
-        payments=(Payment(EXPORTED_AT - 10, {"gold": 300}), Payment(NOW, {"gold": 1500}))
-    )
-
-    problem = compile_problem(
-        export(), manual(gold=1000), pack(), profile(), NOW + HOUR, 7, journal=journal
-    )
-
-    assert problem.resources.initial["gold"] == 1000 + 1000 - 1500 + 1000
-
-
-def test_the_cap_holds_between_payments_and_a_newer_observation_wins() -> None:
-    # A storage of 3000: 2500 grows to 3000 within the hour, 1000 is paid, then it refills.
-    capped = JournalState(payments=(Payment(NOW, {"gold": 1000}),))
-    problem = compile_problem(
-        export(storage=1), manual(gold=2500), pack(), profile(), NOW + HOUR, 7, journal=capped
-    )
-    assert problem.resources.cap["gold"] == 3000
-    assert problem.resources.initial["gold"] == 3000
-
-    observed = JournalState(
-        stock=(StockFact("gold", NOW, 100),), payments=(Payment(NOW, {"gold": 1000}),)
-    )
-    problem = compile_problem(
-        export(storage=1), manual(gold=2500), pack(), profile(), NOW + HOUR, 7, journal=observed
-    )
-    assert problem.resources.initial["gold"] == 1100

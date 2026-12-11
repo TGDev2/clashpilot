@@ -13,24 +13,21 @@ them, not free text only.
   `chosen.score - best.score`. `finish_delta_s` is the end the alternative task would have if
   started at its candidate start minus the simulated end of the chosen task; for a wait
   alternative it is the delay the wait puts on the start of the chosen task.
-- `reliability` is low on a fictional pack or when a consumed resource is estimated or older than
-  7 days, high only when every consumed resource is confirmed, less than 7 days old, on a
-  non-fictional pack, and medium otherwise (a resource exactly 7 days old).
+- `reliability` is low on a fictional pack and high otherwise: the plan reads no resource (T06),
+  so no resource lowers it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Set
 from typing import Any
 
-from clashpilot.planning.messages import entry, resource_label
+from clashpilot.planning.messages import entry
 from clashpilot.planning.model import INVALID_SCORE, Candidate, Decision, Plan, Problem, Task
-from clashpilot.planning.simulate import SimResult, effective_cost, effective_duration
+from clashpilot.planning.simulate import SimResult, effective_duration
 
 HOUR_S = 3600
-FRESH_LIMIT_S = 7 * 24 * HOUR_S
 
-LOW_FACTORS = frozenset({"fictional_pack", "estimated_resource", "stale_resource"})
+LOW_FACTORS = frozenset({"fictional_pack"})
 
 
 def _decisions_by_task(trace: tuple[Decision, ...]) -> dict[str, Decision]:
@@ -117,10 +114,6 @@ def explain_plan(problem: Problem, plan: Plan, sim: SimResult) -> dict[str, dict
             advantages.append(entry("ends_awake", end))
         if any(low <= end < high for low, high in calendar.preferred):
             advantages.append(entry("ends_in_preferred", end))
-        for name, amount in sorted(effective_cost(problem, task, assignment.start).items()):
-            if amount > 0:
-                value = {"resource": name, "amount": amount}
-                drawbacks.append(entry("spends", value, amount=amount, label=resource_label(name)))
 
         explained[task.id] = {
             "why": {"reasons": _reasons(task, decision, alternative)},
@@ -131,38 +124,11 @@ def explain_plan(problem: Problem, plan: Plan, sim: SimResult) -> dict[str, dict
     return explained
 
 
-def consumed_resources(problem: Problem) -> set[str]:
-    return {name for task in problem.tasks for name, amount in task.cost.items() if amount > 0}
-
-
-def reliability(
-    consumed: Set[str],
-    resources: Mapping[Any, tuple[str, int]],
-    *,
-    fictional: bool,
-    now: int,
-) -> dict[str, Any]:
-    """`{level, factors}` from the pack and the `(status, as_of)` of each consumed resource."""
+def reliability(*, fictional: bool) -> dict[str, Any]:
+    """`{level, factors}` from the pack alone."""
     factors: list[dict[str, Any]] = []
     if fictional:
         factors.append(entry("fictional_pack", True))
-    for name in sorted(consumed):
-        if name not in resources:
-            continue
-        status, as_of = resources[name]
-        label = resource_label(name)
-        if status != "confirmed":
-            factors.append(entry("estimated_resource", name, label=label))
-        age = now - as_of
-        if age > FRESH_LIMIT_S:
-            factors.append(entry("stale_resource", name, label=label))
-        elif age == FRESH_LIMIT_S:
-            factors.append(entry("aging_resource", name, label=label))
     codes = {factor["code"] for factor in factors}
-    if codes & LOW_FACTORS:
-        level = "low"
-    elif codes:
-        level = "medium"
-    else:
-        level = "high"
+    level = "low" if codes & LOW_FACTORS else "high"
     return {"level": level, "factors": factors}

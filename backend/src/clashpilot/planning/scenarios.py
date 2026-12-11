@@ -16,27 +16,25 @@ Overlays, as validated mappings with a `type`:
   jobs named `reserved:...`, never shown) from when their running job ends until `until`.
 - `start_now {task_id}`, `start_at {task_id, at}` and `use_item {item, task_id, at}`: the task is
   fixed without the engine, at the earliest start the simulator accepts (from `now`, or from
-  `at`), as a virtual frozen job;
-  its cost is taken off the initial stock so that the engine places the rest around it. A book
-  ends its job at once, a potion shortens the jobs of its lane running at its instant (SPEC 5), a
-  rune fills its resource up to the cap (now only).
+  `at`), as a virtual frozen job the engine places the rest around. A book ends its job at once,
+  a potion shortens the jobs of its lane running at its instant (SPEC 5).
 
 A `use_item` whose rule the active pack lacks makes the scenario `unsupported` before anything is
-compiled: no engine runs and no result is made up. An overlay that cannot happen (funds, a
-prerequisite, no slot in the horizon) makes it `infeasible`, with its reasons.
+compiled: no engine runs and no result is made up. An overlay that cannot happen (a prerequisite,
+no slot in the horizon) makes it `infeasible`, with its reasons. The plan reads no resource (T06,
+T07, T08): no overlay is refused for lack of resources and no figure counts a price.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
 from clashpilot.gamedata.pack import GamePack
-from clashpilot.gamedata.rules import BookRule, PotionRule, RuneRule, item_rule
+from clashpilot.gamedata.rules import BookRule, PotionRule, item_rule
 from clashpilot.planning.journal import objective_of
 from clashpilot.planning.model import (
     Assignment,
@@ -60,7 +58,6 @@ from clashpilot.planning.service import (
 )
 from clashpilot.planning.simulate import (
     calendar_bounds,
-    effective_cost,
     effective_duration,
     simulate,
 )
@@ -73,14 +70,12 @@ UNSUPPORTED = "unsupported"
 RESERVED_PREFIX = "reserved:"
 BUILDER = "builder"
 HERO = "hero"
-HOUR_S = 3600
 
 MESSAGES = {
     "unsupported_item": "Le pack actif n'a pas de règle pour l'objet {item} : scénario non simulé.",
     "task_not_found": "La tâche {task} ne fait pas partie du plan à améliorer.",
     "already_started": "La tâche {task} est déjà en cours.",
     "missing_prerequisite": "Un prérequis de {task} n'est ni fait ni en cours : {detail}.",
-    "insufficient_funds": "Les ressources ({detail}) ne suffiront pas à lancer {task}.",
     "no_slot": "Aucun instant de l'horizon ne permet de lancer {task}.",
     "item_timing": "L'objet {item} ne peut être simulé qu'à partir de maintenant{detail}.",
     "item_target_missing": "L'objet {item} doit viser une tâche.",
@@ -205,26 +200,6 @@ def _reserve(problem: Problem, count: int, until: int) -> Problem:
     return replace(problem, frozen=(*problem.frozen, *reservations))
 
 
-def _funded_at(problem: Problem, task: Task, after: int) -> int | None:
-    """The first instant the stock covers the task's cost if nothing else spends, or None."""
-    model = problem.resources
-    funded = after
-    for name, amount in effective_cost(problem, task, after).items():
-        if amount <= 0:
-            continue
-        cap = model.cap.get(name)
-        if cap is not None and amount > cap:
-            return None
-        initial = model.initial.get(name, 0)
-        if initial >= amount:
-            continue
-        rate = model.income_per_hour.get(name, 0)
-        if rate <= 0:
-            return None
-        funded = max(funded, problem.now + math.ceil((amount - initial) * HOUR_S / rate))
-    return funded
-
-
 def _probe(problem: Problem, assignment: Assignment) -> bool:
     plan = Plan((assignment,), "scenario", Proof("heuristic", 0.0))
     return simulate(problem, plan).valid
@@ -233,7 +208,7 @@ def _probe(problem: Problem, assignment: Assignment) -> bool:
 def earliest_start(problem: Problem, task: Task, after: int) -> Assignment:
     """The earliest assignment of `task` at or after `after` that `simulate` accepts alone.
 
-    Raises `InfeasibleError` when funds, a prerequisite or the horizon forbid it.
+    Raises `InfeasibleError` when a prerequisite or the horizon forbids it.
     """
     lower = max(after, problem.now)
     frozen_ends = {job.task_id: job.end for job in problem.frozen}
@@ -243,11 +218,6 @@ def earliest_start(problem: Problem, task: Task, after: int) -> Assignment:
             lower = max(lower, frozen_ends[required])
         elif required in pending:
             raise InfeasibleError(reason("missing_prerequisite", task=task.id, detail=required))
-    funded = _funded_at(problem, task, lower)
-    if funded is None:
-        short = ", ".join(sorted(task.cost))
-        raise InfeasibleError(reason("insufficient_funds", task=task.id, detail=short))
-    lower = max(lower, funded)
     capacity = problem.lanes.get(task.lane, 0)
     lane_jobs = [job for job in problem.frozen if job.lane == task.lane and not job.extra]
     bounds = [
@@ -269,17 +239,12 @@ def earliest_start(problem: Problem, task: Task, after: int) -> Assignment:
 
 
 def _fix(problem: Problem, task: Task, assignment: Assignment, end: int) -> Problem:
-    """`task` becomes a frozen job at `assignment`, ending at `end`, its cost paid now."""
-    cost = effective_cost(problem, task, assignment.start)
-    initial = dict(problem.resources.initial)
-    for name, amount in cost.items():
-        initial[name] = initial.get(name, 0) - amount
+    """`task` becomes a frozen job at `assignment`, ending at `end`."""
     job = FrozenJob(task.id, task.lane, assignment.lane_slot, assignment.start, end)
     return replace(
         problem,
         tasks=tuple(t for t in problem.tasks if t.id != task.id),
         frozen=(*problem.frozen, job),
-        resources=replace(problem.resources, initial=initial),
     )
 
 
@@ -320,15 +285,6 @@ def _use_item(
     target = overlay.get("task_id")
     if at < problem.now:
         raise InfeasibleError(reason("item_timing", item=item))
-    if isinstance(rule, RuneRule):
-        if at > problem.now:
-            raise InfeasibleError(reason("item_timing", item=item, detail=", pas plus tard"))
-        cap = problem.resources.cap.get(rule.resource)
-        if cap is None:
-            return problem
-        initial = {**problem.resources.initial, rule.resource: cap}
-        return replace(problem, resources=replace(problem.resources, initial=initial))
-
     task = _task(problem, None if target is None else str(target))
     if isinstance(rule, BookRule):
         if target is None:
@@ -426,7 +382,6 @@ def figures(
     finished = [
         tasks.get(name) or forced_ids[name] for name, end in ends.items() if end <= horizon_end
     ]
-    finished_ids = {task.id for task in finished}
 
     goal_finish: int | None = None
     if problem.goal is not None:
@@ -437,13 +392,6 @@ def figures(
     elif sim.metrics.ends:
         last = max(sim.metrics.ends.values())
         goal_finish = last if last <= horizon_end else None
-
-    remaining: dict[str, int] = {}
-    for task in problem.tasks:
-        if task.id not in finished_ids:
-            for name, amount in task.cost.items():
-                if amount > 0:
-                    remaining[name] = remaining.get(name, 0) + amount
 
     spans = [(a.task_id, a.lane, a.start, a.end) for a in plan.assignments]
     spans += [(j.task_id, j.lane, j.start, j.end) for j in jobs if not j.extra]
@@ -460,7 +408,6 @@ def figures(
     return {
         "goal_finish": goal_finish,
         "finished_count": len(finished),
-        "remaining_cost": dict(sorted(remaining.items())),
         "value_gained": float(sum(task.value for task in finished)),
         "hero_unavailable_s": hero,
         "logins": sim.metrics.logins,
@@ -478,9 +425,7 @@ def compiled(
     """The problem and objective of the stored plan `body`, as it was computed."""
     now = int(body["now"])
     carried = carried_jobs(body) if same_snapshot else {}
-    compiled, _ = compile_inputs(
-        inputs, now, params.horizon_days, carried, base=params.base, farm_mode=params.farm_mode
-    )
+    compiled, _ = compile_inputs(inputs, now, params.horizon_days, carried, base=params.base)
     problem, weights = with_strategy(compiled, params)
     return problem, weights
 

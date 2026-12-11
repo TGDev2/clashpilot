@@ -50,8 +50,8 @@ Shapes that the task text leaves open are fixed here:
   directory, even when the upstream answer or the transport error carries it.
 
 Fixture: the E34/E35 home village (pack `fictional_pack_critical.json`, export
-`fictional_export_critical.json`, no manual input, plans `farm_mode: on_demand`, engine `rollout`,
-profile `repro`), schedule in UTC with a daily sleep 12:00-16:00. Now N is 08:00 UTC, so N + 30 h
+`fictional_export_critical.json`, no manual input, plans of engine `rollout`, profile `repro`),
+schedule in UTC with a daily sleep 12:00-16:00. Now N is 08:00 UTC, so N + 30 h
 (14:00) is asleep and the first instant a start is accepted after it is N + 32 h (16:00). Today
 the hero's next level `9200004:0:2` starts at N; once [N, N + 30 h] is blocked it starts at
 N + 32 h under every strategy. All clan and war tags are fictional (letters outside the game's tag
@@ -102,7 +102,7 @@ MAX_TIMEOUT_S = 5.0
 CLAN = "#FICTIFCLAN"
 WARNING = "war_detection_unavailable"
 
-PLAN: dict[str, Any] = {"engine": "rollout", "profile": "repro", "farm_mode": "on_demand"}
+PLAN: dict[str, Any] = {"engine": "rollout", "profile": "repro"}
 SLEEP_PROFILE: dict[str, Any] = {
     "tz": "UTC",
     "weekly": [{"weekday": None, "start": "12:00", "end": "16:00", "kind": "sleep"}],
@@ -471,7 +471,6 @@ def test_today_the_hero_starts_now(tmp_path: Path) -> None:
             "strategy": "finish_th",
             "critical_path": True,
             "town_hall_skip_lanes": ["lab"],
-            "farm_mode": "on_demand",
         },
     ],
     ids=["auto-on", "auto-off", "one-window", "two-windows", "with-other-keys"],
@@ -585,7 +584,7 @@ def test_manual_windows_add_to_the_war_cwl_windows_of_the_body(tmp_path: Path) -
 def test_the_default_engine_keeps_the_heroes_out_of_the_manual_windows(tmp_path: Path) -> None:
     v = make_village(tmp_path, token=None, planner_overrides={"solver_max_time_s": 2.0})
     store_prefs(v, {"war_windows": [window(*LEAGUE30_WINDOW)]})
-    plan = post_plan(v, {"farm_mode": "on_demand"})
+    plan = post_plan(v, {})
     assert_heroes_clear(plan, [LEAGUE30_WINDOW])
 
 
@@ -840,7 +839,7 @@ def test_without_war_auto_no_request_is_made(tmp_path: Path, doc: dict[str, Any]
         store_prefs(v, doc)
         get_prefs(v)
     plan = post_plan(v)
-    post_plan(v, {"farm_mode": "on_demand", "engine": "rollout", "profile": "fast"})
+    post_plan(v, {"engine": "rollout", "profile": "fast"})
     assert WARNING not in plan["warnings"]
     assert v.coc.requests == []
 

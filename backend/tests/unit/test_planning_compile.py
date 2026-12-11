@@ -76,10 +76,7 @@ def job(data_id: int, finish_at: int, to_level: int, *, extra: bool = False) -> 
 
 
 def manual(**changes: Any) -> ManualState:
-    document: dict[str, Any] = {
-        "resources": {"gold": {"value": 0, "status": "confirmed", "as_of": NOW}},
-        "builders_total": 2,
-    }
+    document: dict[str, Any] = {"builders_total": 2}
     document.update(changes)
     return ManualState.model_validate(document)
 
@@ -172,10 +169,10 @@ def test_a_lane_is_owned_by_the_building_its_levels_require() -> None:
 
 def test_every_missing_input_is_named_at_once() -> None:
     game = pack([item(CANNON)], [row(CANNON, lvl) for lvl in (1, 2)])
-    typed = manual(resources={}, builders_total=None)
+    typed = manual(builders_total=None)
     with pytest.raises(MissingInputError) as caught:
         compile_problem(village((TH, 3, 1), (CANNON, 1, 1)), typed, game, None, NOW, 2)
-    assert caught.value.missing == ("gold", "schedule_profile", "builders_total")
+    assert caught.value.missing == ("schedule_profile", "builders_total")
 
 
 def test_the_builder_base_is_not_planned() -> None:

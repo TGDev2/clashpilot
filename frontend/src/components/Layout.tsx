@@ -14,7 +14,6 @@ const LINKS = [
   { to: "/constructeurs", key: "builders" },
   { to: "/strategie", key: "strategy" },
   { to: "/hdv", key: "townHall" },
-  { to: "/ressources", key: "resources" },
   { to: "/scenarios", key: "scenarios" },
   { to: "/objets", key: "items" },
   { to: "/historique", key: "history" },

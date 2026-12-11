@@ -61,16 +61,13 @@ class GemsCompareRequest(_Request):
 
 
 class ConsequenceOut(BaseModel):
-    """`job_shortened` carries the job and its two ends, `resource_filled` the two stocks."""
+    """`job_shortened` carries the job and its two ends."""
 
     code: str
     message: str
     task_id: str | None = None
     end_before: int | None = None
     end_after: int | None = None
-    resource: str | None = None
-    before: int | None = None
-    after: int | None = None
 
 
 class OptionOut(BaseModel):
@@ -86,24 +83,6 @@ class OptionOut(BaseModel):
     gems: int | None = None
 
 
-class HelperOptionOut(BaseModel):
-    """An upgrade priced by `helper_upgrade`; its effect has no rule, so no score."""
-
-    data_id: int
-    from_level: int
-    to_level: int
-    cost: dict[str, int]
-    score_delta: float | None
-    consequences: list[ConsequenceOut]
-    reliability: Reliability
-
-
-class HelpersOut(BaseModel):
-    status: Literal["ok", "unsupported"]
-    reasons: list[ReasonOut]
-    options: list[HelperOptionOut]
-
-
 class ComparisonOut(BaseModel):
     """The ranking, the proof of the reference plan, its id and the comparison's scope."""
 
@@ -113,10 +92,6 @@ class ComparisonOut(BaseModel):
     proof: ProofOut | None
     reference_plan_id: int
     scope: str
-
-
-class GemsComparisonOut(ComparisonOut):
-    helpers: HelpersOut
 
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
@@ -161,7 +136,7 @@ def _item(request: Request, village_id: str, payload: ItemCompareRequest) -> Com
     return ComparisonOut.model_validate(answer)
 
 
-def _gems(request: Request, village_id: str, payload: GemsCompareRequest) -> GemsComparisonOut:
+def _gems(request: Request, village_id: str, payload: GemsCompareRequest) -> ComparisonOut:
     context = _context(request, village_id, payload)
     try:
         answer = items.compare_gems(context, payload.candidate_tasks)
@@ -169,7 +144,7 @@ def _gems(request: Request, village_id: str, payload: GemsCompareRequest) -> Gem
         raise missing_input_error(error) from None
     except UnknownStrategyError as error:
         raise unknown_strategy_error(error.strategy) from None
-    return GemsComparisonOut.model_validate(answer)
+    return ComparisonOut.model_validate(answer)
 
 
 @router.post("/{village_id}/items/compare", response_model=ComparisonOut, responses=_ERRORS)
@@ -180,9 +155,9 @@ async def post_items_compare(
     return await run_in_threadpool(_item, request, village_id, payload)
 
 
-@router.post("/{village_id}/gems/compare", response_model=GemsComparisonOut, responses=_ERRORS)
+@router.post("/{village_id}/gems/compare", response_model=ComparisonOut, responses=_ERRORS)
 async def post_gems_compare(
     request: Request, village_id: str, payload: GemsCompareRequest
-) -> GemsComparisonOut:
-    """Rank keeping the gems against finishing each running job; price the helpers' upgrades."""
+) -> ComparisonOut:
+    """Rank keeping the gems against finishing each running job with them."""
     return await run_in_threadpool(_gems, request, village_id, payload)

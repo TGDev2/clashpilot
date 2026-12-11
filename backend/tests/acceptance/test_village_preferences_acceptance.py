@@ -9,8 +9,8 @@ from the preferences of the plan's base.
 
 Shapes that the task text leaves open are fixed here:
 
-- The document is a JSON object holding any subset of the six keys `farm_mode`, `strategy`,
-  `composition`, `critical_path`, `town_hall_skip_lanes`, `composition_first`. GET answers the
+- The document is a JSON object holding any subset of the five keys `strategy`, `composition`,
+  `critical_path`, `town_hall_skip_lanes`, `composition_first`. GET answers the
   stored document as PUT received it (only the keys it held, no default filled in), `{}` when
   nothing is stored; PUT answers 200 with the stored document.
 - A village is known once an export of it was imported; GET of another one is 404
@@ -29,11 +29,10 @@ Shapes that the task text leaves open are fixed here:
 - The table is new, created by a migration file numbered after `0010_plan_base.sql`, with the
   primary key `(village_id, base)`.
 
-Every plan runs engine `rollout`, profile `repro`, except the literal `{}` bodies of criterion 4
-(the server defaults, with the solver capped at 2 s). Home village: the E34 fixture (pack
-`fictional_pack_critical.json`, export `fictional_export_critical.json`, small typed stock, no
-income), whose plan today is `TODAY_SMALL`. Both bases: the E30 fixture (pack
-`fictional_pack_builder_base.json`, export `fictional_export_builder_base.json`).
+Every plan runs engine `rollout`, profile `repro`. Home village: the E34 fixture (pack
+`fictional_pack_critical.json`, export `fictional_export_critical.json`, no manual input). Both
+bases: the E30 fixture (pack `fictional_pack_builder_base.json`, export
+`fictional_export_builder_base.json`, no manual input).
 """
 
 from __future__ import annotations
@@ -63,16 +62,7 @@ CRITICAL_EXPORT = FIXTURES / "exports" / "fictional_export_critical.json"
 BUILDER_PACK = FIXTURES / "packs" / "fictional_pack_builder_base.json"
 BUILDER_EXPORT = FIXTURES / "exports" / "fictional_export_builder_base.json"
 MIGRATIONS_BEFORE_E35 = {
-    "0001_gamedata.sql",
-    "0002_pack_overrides.sql",
-    "0003_villages.sql",
-    "0004_manual_state.sql",
-    "0005_schedule.sql",
-    "0006_plans.sql",
-    "0007_journal.sql",
-    "0008_scenarios.sql",
-    "0009_manual_history.sql",
-    "0010_plan_base.sql",
+    path.name for path in MIGRATIONS_DIR.glob("*.sql") if int(path.name[:4]) <= 10
 }
 
 NOW = 1_795_766_400  # 2026-11-27T08:00:00Z
@@ -86,7 +76,6 @@ GRUNT = 9400006  # a star laboratory troop of the builder base pack
 
 ENGINE = {"engine": "rollout", "profile": "repro"}
 KEYS = {
-    "farm_mode",
     "strategy",
     "composition",
     "critical_path",
@@ -95,7 +84,6 @@ KEYS = {
 }
 # Every key, none at its default value.
 FULL: dict[str, Any] = {
-    "farm_mode": "on_demand",
     "strategy": "defense",
     "composition": [LAB_TROOP],
     "critical_path": True,
@@ -104,7 +92,6 @@ FULL: dict[str, Any] = {
 }
 # Every key at the value `POST plans` gives it when the body lacks it.
 DEFAULTS: dict[str, Any] = {
-    "farm_mode": "tracked",
     "strategy": None,
     "composition": [],
     "critical_path": False,
@@ -112,37 +99,10 @@ DEFAULTS: dict[str, Any] = {
     "composition_first": False,
 }
 
-# (task_id, lane, lane_slot, start - now, end - now, status) of today's home plan (E34).
-Row = tuple[str, str, int, int, int, str]
-TODAY_SMALL: list[Row] = [
-    ("9200004:0:2", "builder", 0, 0, 518400, "planned"),
-    ("9200005:0:2", "builder", 1, 0, 86400, "planned"),
-    ("9200007:0:2", "lab", 0, 0, 86400, "planned"),
-]
-
 
 # --------------------------------------------------------------------------- fixture documents
 
 
-def stock(value: int, as_of: int = NOW) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": as_of}
-
-
-# Enough for three tasks, no farm rate: today's tracked plan stops there.
-SMALL: dict[str, Any] = {
-    "resources": {"gold": stock(1000), "elixir": stock(600), "dark_elixir": stock(200)}
-}
-BB_MANUAL: dict[str, Any] = {
-    "resources": {
-        name: stock(amount, BB_NOW)
-        for name, amount in (
-            ("gold", 50_000),
-            ("elixir", 50_000),
-            ("builder_gold", 100_000),
-            ("builder_elixir", 100_000),
-        )
-    }
-}
 PROFILE: dict[str, Any] = {
     "tz": "UTC",
     "weekly": [],
@@ -199,7 +159,6 @@ def setup_village(
     pack: dict[str, Any],
     export: dict[str, Any],
     village_id: str,
-    manual: Mapping[str, Any] | None,
 ) -> None:
     ok(client.post("/api/gamedata/packs", json=pack), 200, 201)
     ok(client.put(f"/api/gamedata/packs/{pack['pack_id']}/active"))
@@ -213,19 +172,15 @@ def setup_village(
         201,
     )
     ok(client.put(f"/api/villages/{village_id}/schedule", json=PROFILE))
-    if manual is not None:
-        ok(client.put(f"/api/villages/{village_id}/manual", json=dict(manual)))
 
 
-def home_village(
-    tmp_path: Path, *, manual: Mapping[str, Any] | None = SMALL, **overrides: Any
-) -> Village:
-    """The E34 village (home base only); `manual` None = no manual input at all."""
+def home_village(tmp_path: Path, **overrides: Any) -> Village:
+    """The E34 village (home base only)."""
     clock = Clock(NOW)
     client = app_client(tmp_path, clock, **overrides)
     export = load(CRITICAL_EXPORT)
     export["timestamp"] = NOW - HOUR
-    setup_village(client, load(CRITICAL_PACK), export, VILLAGE, manual)
+    setup_village(client, load(CRITICAL_PACK), export, VILLAGE)
     return Village(client, tmp_path, VILLAGE, clock)
 
 
@@ -233,7 +188,7 @@ def both_bases_village(tmp_path: Path) -> Village:
     """The E30 village: a main village and a builder base."""
     clock = Clock(BB_NOW)
     client = app_client(tmp_path, clock)
-    setup_village(client, load(BUILDER_PACK), load(BUILDER_EXPORT), BB_VILLAGE, BB_MANUAL)
+    setup_village(client, load(BUILDER_PACK), load(BUILDER_EXPORT), BB_VILLAGE)
     return Village(client, tmp_path, BB_VILLAGE, clock)
 
 
@@ -270,20 +225,6 @@ def stored_params(v: Village) -> dict[int, dict[str, Any]]:
             plan_id: json.loads(text)
             for plan_id, text in connection.execute("SELECT plan_id, params FROM plans")
         }
-
-
-def rows(plan: Mapping[str, Any]) -> list[Row]:
-    return sorted(
-        (
-            a["task_id"],
-            a["lane"],
-            a["lane_slot"],
-            a["start"] - plan["now"],
-            a["end"] - plan["now"],
-            a["status"],
-        )
-        for a in plan["assignments"]
-    )
 
 
 def without_id(plan: Mapping[str, Any]) -> dict[str, Any]:
@@ -350,8 +291,8 @@ def test_get_returns_only_the_stored_keys(tmp_path: Path) -> None:
 def test_put_replaces_the_whole_document(tmp_path: Path) -> None:
     v = both_bases_village(tmp_path)
     store_prefs(v, FULL)
-    store_prefs(v, {"farm_mode": "tracked", "strategy": "offense"})
-    assert get_prefs(v) == {"farm_mode": "tracked", "strategy": "offense"}
+    store_prefs(v, {"strategy": "offense"})
+    assert get_prefs(v) == {"strategy": "offense"}
     store_prefs(v, {})
     assert get_prefs(v) == {}
 
@@ -359,8 +300,6 @@ def test_put_replaces_the_whole_document(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("farm_mode", "on_demand"),
-        ("farm_mode", "tracked"),
         ("strategy", "war_cwl"),
         ("composition", [LAB_TROOP, 9200008]),
         ("critical_path", True),
@@ -378,10 +317,6 @@ def test_each_accepted_key_is_stored_alone(tmp_path: Path, key: str, value: Any)
 
 # (key, value, code): each value is refused by POST plans with that code.
 REFUSED: list[tuple[str, Any, str]] = [
-    ("farm_mode", "unlimited", "invalid_request"),
-    ("farm_mode", "ON_DEMAND", "invalid_request"),
-    ("farm_mode", None, "invalid_request"),
-    ("farm_mode", 1, "invalid_request"),
     ("strategy", "no_such_strategy", "unknown_strategy"),
     ("strategy", 3, "invalid_request"),
     ("composition", [str(LAB_TROOP)], "invalid_request"),
@@ -451,7 +386,7 @@ def test_an_unknown_key_is_refused_with_invalid_request(
     assert get_prefs(v) == {"critical_path": True}
 
 
-@pytest.mark.parametrize("doc", [[], "on_demand", 1, None], ids=["list", "string", "int", "null"])
+@pytest.mark.parametrize("doc", [[], "text", 1, None], ids=["list", "string", "int", "null"])
 def test_a_document_that_is_not_an_object_is_refused_with_invalid_request(
     tmp_path: Path, doc: Any
 ) -> None:
@@ -464,7 +399,7 @@ def test_a_document_that_is_not_an_object_is_refused_with_invalid_request(
 def test_the_preferences_of_one_base_do_not_affect_the_other(tmp_path: Path) -> None:
     v = both_bases_village(tmp_path)
     home = {"strategy": "defense", "critical_path": True}
-    builder = {"strategy": "offense", "farm_mode": "on_demand", "composition": [GRUNT]}
+    builder = {"strategy": "offense", "composition": [GRUNT]}
     store_prefs(v, home, "home")
     assert get_prefs(v, "builder") == {}
     store_prefs(v, builder, "builder")
@@ -486,7 +421,7 @@ def test_a_put_from_another_site_is_refused_and_changes_nothing(tmp_path: Path) 
     store_prefs(v, {"critical_path": True})
     foreign = v.client.put(
         v.url("/preferences"),
-        json={"farm_mode": "on_demand"},
+        json={"strategy": "offense"},
         headers={"origin": "https://elsewhere.example"},
     )
     assert error_code(foreign, 403) == "forbidden_origin"
@@ -494,11 +429,11 @@ def test_a_put_from_another_site_is_refused_and_changes_nothing(tmp_path: Path) 
 
     own = v.client.put(
         v.url("/preferences"),
-        json={"farm_mode": "on_demand"},
+        json={"strategy": "offense"},
         headers={"origin": "http://testserver"},
     )
-    assert ok(own) == {"farm_mode": "on_demand"}
-    assert get_prefs(v) == {"farm_mode": "on_demand"}
+    assert ok(own) == {"strategy": "offense"}
+    assert get_prefs(v) == {"strategy": "offense"}
 
 
 def test_the_route_is_in_the_openapi_document(tmp_path: Path) -> None:
@@ -538,7 +473,6 @@ def test_a_key_present_in_the_body_wins_even_at_its_default_value(tmp_path: Path
     store_prefs(v, FULL)
     plan = post_plan(v, {**ENGINE, **DEFAULTS})
     assert echoed(plan) == DEFAULTS
-    assert rows(plan) == TODAY_SMALL
     params = stored_params(v)[plan["plan_id"]]
     for key, value in DEFAULTS.items():
         assert params[key] == value, key
@@ -564,7 +498,7 @@ def test_the_body_wins_key_by_key_and_the_rest_comes_from_the_preferences(
 def test_a_plan_reads_the_preferences_of_its_own_base(tmp_path: Path) -> None:
     v = both_bases_village(tmp_path)
     home = {"strategy": "defense", "critical_path": True}
-    builder = {"strategy": "offense", "farm_mode": "on_demand"}
+    builder = {"strategy": "offense"}
     store_prefs(v, home, "home")
     store_prefs(v, builder, "builder")
 
@@ -583,40 +517,6 @@ def test_a_plan_reads_the_preferences_of_its_own_base(tmp_path: Path) -> None:
     assert params[home_plan["plan_id"]] == params[explicit_home["plan_id"]]
     assert params[builder_plan["plan_id"]] == params[explicit_builder["plan_id"]]
     assert params[builder_plan["plan_id"]]["base"] == "builder"
-
-
-# --------------------------------------------------------------------------- criterion 4: farm_mode
-
-
-def test_an_empty_body_plans_on_demand_from_the_stored_preference(tmp_path: Path) -> None:
-    # No manual input at all: only an on-demand plan can be computed.
-    v = home_village(tmp_path, manual=None, planner_overrides={"solver_max_time_s": 2.0})
-    refused = v.client.post(v.url("/plans"), json={})
-    assert error_code(refused, 409) == "missing_input"
-
-    store_prefs(v, {"farm_mode": "on_demand"})
-    plan = post_plan(v, {})
-    assert plan["farm_mode"] == "on_demand"
-    assert plan["assignments"]
-    assert stored_params(v)[plan["plan_id"]]["farm_mode"] == "on_demand"
-
-    tracked = v.client.post(v.url("/plans"), json={"farm_mode": "tracked"})
-    assert error_code(tracked, 409) == "missing_input"
-
-
-def test_farm_mode_tracked_in_the_body_beats_the_on_demand_preference(tmp_path: Path) -> None:
-    v = home_village(tmp_path)
-    store_prefs(v, {"farm_mode": "on_demand"})
-    on_demand = post_plan(v, ENGINE)
-    assert on_demand["farm_mode"] == "on_demand"
-    assert rows(on_demand) != TODAY_SMALL  # the on-demand plan starts more than today's three
-
-    tracked = post_plan(v, {**ENGINE, "farm_mode": "tracked"})
-    assert tracked["farm_mode"] == "tracked"
-    assert rows(tracked) == TODAY_SMALL
-    params = stored_params(v)
-    assert params[on_demand["plan_id"]]["farm_mode"] == "on_demand"
-    assert params[tracked["plan_id"]]["farm_mode"] == "tracked"
 
 
 # --------------------------------------------------------------------------- criterion 5: unchanged
@@ -643,7 +543,6 @@ def test_without_preferences_post_plans_answers_as_today(tmp_path: Path) -> None
 def test_without_preferences_the_home_plan_is_today_s(tmp_path: Path) -> None:
     v = home_village(tmp_path)
     plan = post_plan(v, ENGINE)
-    assert rows(plan) == TODAY_SMALL
     assert echoed(plan) == DEFAULTS
     store_prefs(v, {})
     again = post_plan(v, ENGINE)
@@ -694,14 +593,13 @@ def test_the_preferences_live_in_a_new_table_keyed_by_village_and_base(tmp_path:
 
 
 def test_the_preferences_survive_a_restart(tmp_path: Path) -> None:
-    v = home_village(tmp_path, manual=None)
-    store_prefs(v, {"farm_mode": "on_demand", "critical_path": True})
+    v = home_village(tmp_path)
+    store_prefs(v, {"critical_path": True})
     store_prefs(v, {"strategy": "offense"}, "builder")
     v.client.close()
 
     again = restarted(v)
-    assert get_prefs(again) == {"farm_mode": "on_demand", "critical_path": True}
+    assert get_prefs(again) == {"critical_path": True}
     assert get_prefs(again, "builder") == {"strategy": "offense"}
     plan = post_plan(again, ENGINE)
-    assert plan["farm_mode"] == "on_demand"
     assert plan["critical_path"] is True

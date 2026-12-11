@@ -16,7 +16,7 @@ Shapes that the task text leaves open are fixed here:
   both keys; `PlanParams.from_json` of a document without them gives an empty sequence and false;
 - `apply_strategy` takes `town_hall_skip_lanes` as a keyword argument (empty by default);
 - `422 unknown_lane` is `{"detail": {"code": "unknown_lane", ...}}`, as for `GET .../critical-path`;
-- "ready, fundable and the lane free" is judged by `simulate`: the composition research, started
+- "ready and the lane free" is judged by `simulate`: the composition research, started
   at that instant on the lane slot of the research outside the composition, after every
   assignment of the plan that starts earlier, gives a plan `simulate` accepts;
 - "today's assignments" are those the code gave before the options existed (`TODAY_*` below);
@@ -27,8 +27,8 @@ Shapes that the task text leaves open are fixed here:
 Every test goes through HTTP, with engine `rollout` and profile `repro`, on the fictional pack
 `backend/tests/fixtures/packs/fictional_pack_critical.json` and the export
 `backend/tests/fixtures/exports/fictional_export_critical.json` (exported one hour before `NOW` =
-2026-11-27T08:00:00Z). The E29 village changes them through the API only: two builders, every
-resource plentiful, always available, no sleep; the two lab researches of the scout (levels 2 and 3)
+2026-11-27T08:00:00Z). The E29 village changes them through the API only: two builders, always
+available, no sleep; the two lab researches of the scout (levels 2 and 3)
 last 40 and 60 days (manual corrections of the pack), so the lab holds 101 days of work, longer than
 the 90-day horizon, as the real lab of ADR-CP5. The sapper's 1-day research stays outside the
 composition `[SCOUT]`: today's plan starts it first while the scout's level 2 is ready, even with
@@ -67,7 +67,7 @@ CRITICAL_PACK = FIXTURES / "packs" / "fictional_pack_critical.json"
 CRITICAL_EXPORT = FIXTURES / "exports" / "fictional_export_critical.json"
 STRATEGIES_FILE = BACKEND / "src" / "clashpilot" / "planning" / "strategies.json"
 # SHA-256 of the canonical JSON (sorted keys, no spaces) of strategies.json before E29.
-STRATEGIES_DIGEST = "503be85f5b2b6b0d06fcdefbe14e533014ff0d6acda2d43bcad386c1faa72cc9"
+STRATEGIES_DIGEST = "930b9256fa2946caec8b35b28ee5df3f793a99d7b737eed6fc0ac2c5af87541c"
 
 NOW = 1_795_766_400  # 2026-11-27T08:00:00Z
 EXPORTED_AT = NOW - HOUR
@@ -162,18 +162,8 @@ def export_doc() -> dict[str, Any]:
     return doc
 
 
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
-def manual_doc(elixir: int = 1_000_000) -> dict[str, Any]:
-    return {
-        "resources": {
-            "gold": stock(1_000_000),
-            "elixir": stock(elixir),
-            "dark_elixir": stock(1_000_000),
-        }
-    }
+def manual_doc() -> dict[str, Any]:
+    return {}
 
 
 PROFILE = {
@@ -208,7 +198,7 @@ def ok(response: Any, *codes: int) -> Any:
 
 
 def lab_village(tmp_path: Path) -> Village:
-    """Two builders, plentiful resources, the scout's lab levels last 40 and 60 days."""
+    """Two builders, the scout's lab levels last 40 and 60 days."""
     clock = Clock(NOW)
     settings = Settings(data_dir=tmp_path, frontend_dist=tmp_path / "no-dist")
     v = Village(TestClient(create_app(settings, clock=clock)), clock, tmp_path)
@@ -330,7 +320,7 @@ def composition_overtaken(
     """`(outside, composition task, instant)` for each lab research outside the composition that
     starts at an instant where a research of the composition not yet started could start instead
     on the same slot: `simulate` accepts the plan made of every assignment starting earlier plus
-    that research at that instant (requirements ended, funds, slot free)."""
+    that research at that instant (requirements ended, slot free)."""
     tasks = {t.id: t for t in problem.tasks}
     starts = {a.task_id: a.start for a in plan.assignments}
     candidates = [t for t in problem.tasks if t.lane == "lab" and t.data_id in composition]
@@ -428,7 +418,7 @@ def test_a_plan_stored_without_the_keys_is_replanned_with_their_defaults(tmp_pat
             "UPDATE plans SET params = ? WHERE plan_id = ?", (json.dumps(params), plan["plan_id"])
         )
 
-    event = {"type": "resources_corrected", "resources": {"elixir": 900_000}}
+    event = {"type": "schedule_changed"}
     answer = ok(
         v.client.post(f"/api/villages/{VILLAGE}/plans/{plan['plan_id']}/events", json=event)
     )
@@ -624,7 +614,7 @@ def test_a_replanning_keeps_both_options_of_the_plan(tmp_path: Path) -> None:
     with spying() as spy:
         first = post_plan(v, {**FINISH_TH, **FIRST, **SKIP_LAB})
         boosted = values(spy.calls[-1].problem)
-        event = {"type": "resources_corrected", "resources": {"elixir": 900_000}}
+        event = {"type": "schedule_changed"}
         answer = ok(
             v.client.post(f"/api/villages/{VILLAGE}/plans/{first['plan_id']}/events", json=event)
         )

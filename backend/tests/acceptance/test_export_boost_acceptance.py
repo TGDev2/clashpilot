@@ -13,9 +13,8 @@ Expected ends, with the rule of `fictional_pack_items.json` (x10 for 3600 s), an
 - a job ending at T + 36000 outlasts it and gains 1800 * 9 = 16200 s: T + 19800;
 - a job ending at T + 86400 outlasts it too: T + 70200.
 
-Plans are computed at T + 60, engine `rollout`, profile `repro`, resources farmed on demand, on a
-schedule without sleep. A running job is read from the `frozen` assignments of the plan, by its
-`data_id`.
+Plans are computed at T + 60, engine `rollout`, profile `repro`, on a schedule without sleep. A
+running job is read from the `frozen` assignments of the plan, by its `data_id`.
 """
 
 from __future__ import annotations
@@ -62,7 +61,7 @@ BB_JOBS = {
     9400007: 259200,  # builder lane
 }
 
-PLAN: dict[str, Any] = {"engine": "rollout", "profile": "repro", "farm_mode": "on_demand"}
+PLAN: dict[str, Any] = {"engine": "rollout", "profile": "repro"}
 AWAKE: dict[str, Any] = {
     "tz": "UTC",
     "weekly": [],

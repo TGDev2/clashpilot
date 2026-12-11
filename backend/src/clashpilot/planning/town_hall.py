@@ -119,7 +119,6 @@ def problems(context: Context, skip_lanes: Sequence[str]) -> Problems:
         params.horizon_days,
         carried,
         base=params.base,
-        farm_mode=params.farm_mode,
     )
     unknown = unknown_lanes(raw, params.town_hall_skip_lanes)
     if unknown:

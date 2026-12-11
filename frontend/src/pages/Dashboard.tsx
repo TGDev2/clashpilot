@@ -13,16 +13,6 @@ import { formatDate, formatNumber, formatRemaining } from "../lib/format";
 import { uniqueKeys } from "../lib/keys";
 import { useVillage } from "../state/village";
 
-const RESOURCE_ORDER = [
-  "gold",
-  "elixir",
-  "dark_elixir",
-  "gems",
-  "shiny_ore",
-  "glowy_ore",
-  "starry_ore",
-] as const;
-
 /** The current time, refreshed every 30 s so the countdowns follow the clock. */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -116,23 +106,8 @@ export function Dashboard() {
             <p className="font-mono text-xs text-mist">
               {fr.dashboard.snapshot(formatDate(village.exported_at))}
             </p>
-            <Section title={fr.dashboard.resources}>
+            <Section title={fr.dashboard.buildersTitle}>
               <ul>
-                {RESOURCE_ORDER.map((name) => {
-                  const resource = village.resources[name];
-                  return (
-                    <Row key={name}>
-                      <span className="w-40 text-bone">{fr.resources[name]}</span>
-                      {resource && resource.value !== null && (
-                        <span className="font-mono text-bone tabular-nums">
-                          {formatNumber(resource.value)}
-                        </span>
-                      )}
-                      <ProvenanceBadge status={resource?.status ?? "unknown"} />
-                      {resource && <ProvenanceNote provenance={resource} />}
-                    </Row>
-                  );
-                })}
                 <Row>
                   <span className="w-40 text-bone">{fr.dashboard.builders}</span>
                   {village.builders.value !== null && (

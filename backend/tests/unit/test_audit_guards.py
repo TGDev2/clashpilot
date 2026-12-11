@@ -14,21 +14,20 @@ import httpx
 from clashpilot.api.ics import calendar_of
 from clashpilot.ingest.official_api import TIMEOUT_S, fetch_player
 from clashpilot.planning.model import Assignment, FrozenJob, Modifier, Plan, Proof
-from clashpilot.planning.simulate import effective_cost, effective_duration, simulate
+from clashpilot.planning.simulate import effective_duration, simulate
 from support.problems import HOUR, NOW, make_problem, make_task
 
 
 def test_event_does_not_apply_to_a_task_started_at_its_end() -> None:
-    task = make_task("4001:0:2", duration_s=10 * HOUR, cost={"gold": 1000})
-    problem = make_problem(tasks=(task,), modifiers=(Modifier(NOW, NOW + HOUR, "builder", 50, 50),))
+    task = make_task("4001:0:2", duration_s=10 * HOUR)
+    problem = make_problem(tasks=(task,), modifiers=(Modifier(NOW, NOW + HOUR, "builder", 50),))
     assert effective_duration(problem, task, NOW + HOUR - 1) == 5 * HOUR
     assert effective_duration(problem, task, NOW + HOUR) == 10 * HOUR
-    assert effective_cost(problem, task, NOW + HOUR) == {"gold": 1000}
 
 
 def test_more_jobs_than_builders_is_a_capacity_violation() -> None:
     # The export shows a running job on a slot the typed builder count does not have.
-    task = make_task("4002:0:2", duration_s=HOUR, cost={"gold": 100})
+    task = make_task("4002:0:2", duration_s=HOUR)
     problem = make_problem(
         lanes={"builder": 1},
         tasks=(task,),

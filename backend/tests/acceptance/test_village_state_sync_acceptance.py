@@ -1,8 +1,8 @@
 """Acceptance tests for E05: import comparison, manual input and official API sync (SPEC ADR-3).
 
 Frozen with the task. They describe the contract of `GET /api/villages/{id}/diff`,
-`POST /api/villages/{id}/sync`, `PUT|GET /api/villages/{id}/manual` and the `resources` / builders
-part of `GET /api/villages/{id}/state`. They use only fictional data.
+`POST /api/villages/{id}/sync`, `PUT|GET /api/villages/{id}/manual` and the builders part of
+`GET /api/villages/{id}/state`. They use only fictional data.
 
 Shapes that the task text leaves open are fixed here:
 
@@ -19,14 +19,11 @@ Shapes that the task text leaves open are fixed here:
   `conflicts` entries mention the API entry name that the active pack does not know. After a sync,
   `GET state` shows the API level of an updated item with provenance source "api", status
   "confirmed", `as_of` equal to `fetched_at`.
-- `manual`: `PUT` replaces the whole manual state. Body keys: `resources` (resource name ->
-  `{value, status, as_of}`), `builders_total` (int), `magic_items` (name -> count), `gold_pass`
-  (`{"active": bool}`), `farm_rate` (resource name -> `{low, expected, high}`), `storage_override`
-  (resource name -> capacity), `events` (list of `{label, start, end, lane, duration_pct,
-  cost_pct}`). `GET` returns them, every resource entry carrying `source` "manual".
-- `state`: `resources` maps each of the seven resource names to a provenance
-  `{value, status, source, as_of}`. The builders count is a provenance found under `builders` (or
-  `builders_total`, or `resources.builders`) of the state.
+- `manual`: `PUT` replaces the whole manual state. Body keys: `builders_total` (int),
+  `magic_items` (name -> count), `events` (list of `{label, start, end, lane, duration_pct}`).
+  `GET` returns them with `source` "manual".
+- `state`: the builders count is a provenance `{value, status, source, as_of}` found under
+  `builders` (or `builders_total`) of the state.
 """
 
 from __future__ import annotations
@@ -71,8 +68,6 @@ FRENCH_WORDS = re.compile(
     r"\b(le|la|les|un|une|des|du|de|est|pas|ne|sans|manquant\w*|invalide\w*|illisible\w*)\b",
     re.IGNORECASE,
 )
-
-RESOURCES = ("gold", "elixir", "dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore")
 
 PLAYER_PATH = "/v1/players/%23EXAMPLE0"
 
@@ -550,7 +545,6 @@ def test_sync_overwrites_no_building_timer_or_snapshot(tmp_path: Path, coc: Fake
     assert len(after["running"]) == 2
     assert after["snapshot_id"] == before["snapshot_id"]
     assert after["exported_at"] == before["exported_at"]
-    assert after["resources"] == before["resources"]
     assert snapshot_rows(tmp_path, village_id) == rows_before
 
 
@@ -701,24 +695,8 @@ def get_state_text(client: TestClient, village_id: str) -> str:
 
 
 MANUAL: dict[str, Any] = {
-    "resources": {
-        "gold": {"value": 1500000, "status": "confirmed", "as_of": T0},
-        "elixir": {"value": 900000, "status": "estimated", "as_of": T0 + 60},
-        "dark_elixir": {"value": 12000, "status": "confirmed", "as_of": T0 + 120},
-        "gems": {"value": 340, "status": "confirmed", "as_of": T0 + 180},
-        "shiny_ore": {"value": 25000, "status": "estimated", "as_of": T0 + 240},
-        "glowy_ore": {"value": 1800, "status": "confirmed", "as_of": T0 + 300},
-        "starry_ore": {"value": 90, "status": "confirmed", "as_of": T0 + 360},
-    },
     "builders_total": 5,
     "magic_items": {"builder_potion": 3, "research_potion": 1},
-    "gold_pass": {"active": True},
-    "farm_rate": {
-        "gold": {"low": 100000, "expected": 150000, "high": 200000},
-        "elixir": {"low": 90000, "expected": 140000, "high": 190000},
-        "dark_elixir": {"low": 500, "expected": 800, "high": 1200},
-    },
-    "storage_override": {"gold": 2000000},
     "events": [
         {
             "label": "Reduction de test",
@@ -726,7 +704,6 @@ MANUAL: dict[str, Any] = {
             "end": T0 + 86400,
             "lane": "lab",
             "duration_pct": 50,
-            "cost_pct": 100,
         },
         {
             "label": "Bonus d'or de test",
@@ -734,7 +711,6 @@ MANUAL: dict[str, Any] = {
             "end": T0 + 172800,
             "lane": "builder",
             "duration_pct": 100,
-            "cost_pct": 80,
         },
     ],
 }
@@ -766,20 +742,9 @@ def test_manual_state_is_saved_and_read_back_with_source_manual(
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body["resources"]) >= set(RESOURCES)
-    for name, expected in MANUAL["resources"].items():
-        entry = body["resources"][name]
-        assert entry["value"] == expected["value"], name
-        assert entry["status"] == expected["status"], name
-        assert entry["as_of"] == expected["as_of"], name
-        assert entry["source"] == "manual", name
+    assert body["source"] == "manual"
     assert plain(body["builders_total"]) == 5
     assert plain(body["magic_items"]) == MANUAL["magic_items"]
-    assert plain(body["gold_pass"]) == MANUAL["gold_pass"]
-    assert plain(body["storage_override"]) == MANUAL["storage_override"]
-    for name, rate in MANUAL["farm_rate"].items():
-        for key in ("low", "expected", "high"):
-            assert body["farm_rate"][name][key] == rate[key], (name, key)
     events = plain(body["events"])
     assert len(events) == 2
     for sent, got in zip(MANUAL["events"], events, strict=True):
@@ -793,9 +758,9 @@ def test_manual_state_survives_a_new_application(
 
     after = make_client(tmp_path)
 
-    entry = after.get(f"/api/villages/{village}/manual").json()["resources"]["gold"]
-    assert entry["value"] == 1500000
-    assert entry["source"] == "manual"
+    body = after.get(f"/api/villages/{village}/manual").json()
+    assert plain(body["builders_total"]) == 5
+    assert body["source"] == "manual"
 
 
 def test_manual_put_replaces_the_whole_manual_state(client: TestClient, village: str) -> None:
@@ -803,23 +768,11 @@ def test_manual_put_replaces_the_whole_manual_state(client: TestClient, village:
 
     assert put_manual(client, {"builders_total": 4}).status_code == 200
 
+    manual = client.get(f"/api/villages/{village}/manual").json()
+    assert plain(manual["magic_items"]) == {}
+    assert plain(manual["events"]) == []
     state = get_state(client, village)
-    assert state["resources"]["gold"]["status"] == "unknown"
-    assert state["resources"]["gold"]["value"] is None
     assert builders_of(state)["value"] == 4
-
-
-@pytest.mark.parametrize("resource", ["gold", "gems", "starry_ore"])
-def test_manual_status_unknown_is_a_422(client: TestClient, village: str, resource: str) -> None:
-    body = {"resources": {resource: {"value": 10, "status": "unknown", "as_of": T0}}}
-
-    response = put_manual(client, body)
-
-    assert response.status_code == 422
-    detail = error_of(response)
-    assert detail["code"] == "invalid_manual_state"
-    assert_french(detail["message"])
-    assert get_state(client, village)["resources"][resource]["value"] is None
 
 
 def test_manual_of_an_unknown_village_is_a_404(client: TestClient) -> None:
@@ -828,54 +781,15 @@ def test_manual_of_an_unknown_village_is_a_404(client: TestClient) -> None:
     assert error_of(response)["code"] == "village_not_found"
 
 
-# --------------------------------------------------------------------------- state resources
+# --------------------------------------------------------------------------- state builders
 
 
 def builders_of(state: dict[str, Any]) -> dict[str, Any]:
-    for holder in (state, state.get("resources", {})):
-        for key in ("builders", "builders_total"):
-            if isinstance(holder, dict) and isinstance(holder.get(key), dict):
-                found: dict[str, Any] = holder[key]
-                return found
+    for key in ("builders", "builders_total"):
+        if isinstance(state.get(key), dict):
+            found: dict[str, Any] = state[key]
+            return found
     raise AssertionError(f"no builders count in the state: {sorted(state)}")
-
-
-def test_state_resources_without_input_are_unknown_never_zero(
-    client: TestClient, village: str
-) -> None:
-    resources = get_state(client, village)["resources"]
-
-    assert set(resources) == set(RESOURCES)
-    for name in RESOURCES:
-        assert resources[name]["status"] == "unknown", name
-        assert resources[name]["value"] is None, name
-        assert resources[name]["as_of"] is None, name
-
-
-def test_state_resources_show_the_manual_input_with_status_and_as_of(
-    client: TestClient, village: str
-) -> None:
-    body = {
-        "resources": {
-            "gold": {"value": 1500000, "status": "confirmed", "as_of": T0},
-            "elixir": {"value": 0, "status": "estimated", "as_of": T0 + 60},
-        }
-    }
-    assert put_manual(client, body).status_code == 200
-
-    resources = get_state(client, village)["resources"]
-
-    assert resources["gold"]["value"] == 1500000
-    assert resources["gold"]["status"] == "confirmed"
-    assert resources["gold"]["as_of"] == T0
-    assert resources["gold"]["source"] == "manual"
-    # A typed zero is a value, unlike an absent input.
-    assert resources["elixir"]["value"] == 0
-    assert resources["elixir"]["status"] == "estimated"
-    assert resources["elixir"]["as_of"] == T0 + 60
-    for name in ("dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore"):
-        assert resources[name]["status"] == "unknown", name
-        assert resources[name]["value"] is None, name
 
 
 def test_builders_are_unknown_without_input_or_huts(client: TestClient, village: str) -> None:
@@ -928,7 +842,6 @@ def test_a_second_village_changes_nothing_of_the_first(tmp_path: Path, coc: Fake
     assert snapshot_rows(tmp_path, first) == rows_before
     other = get_state(client, second)
     assert [item["data_id"] for item in other["items"]] == [CANNON]
-    assert other["resources"]["gold"]["value"] is None
     assert builders_of(other)["status"] == "unknown"
     assert client.get(f"/api/villages/{second}/diff").status_code == 409
 
@@ -938,8 +851,8 @@ def test_a_manual_input_belongs_to_its_village(client: TestClient, village: str)
 
     assert put_manual(client, MANUAL, village_id="OTHER99").status_code == 200
 
-    assert get_state(client, village)["resources"]["gold"]["value"] is None
-    assert get_state(client, "OTHER99")["resources"]["gold"]["value"] == 1500000
+    assert builders_of(get_state(client, village))["value"] is None
+    assert builders_of(get_state(client, "OTHER99"))["value"] == 5
 
 
 # --------------------------------------------------------------------------- no Supercell login

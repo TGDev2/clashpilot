@@ -23,7 +23,7 @@ Shapes that the task text leaves open are fixed here:
   of that mapping, an iterable of `data_id`, a `Goal` or None and a sequence of `(start, end)`
   epochs, and returns `(Problem, Objective)`. The objective is `Objective(**weights)`. The problem
   differs from the given one only by task `value`, task `requires`, `goal` and `hero_blackouts`:
-  same tasks, lanes, durations, costs, resources, frozen jobs and calendar.
+  same tasks, lanes, durations, frozen jobs and calendar (T08: a problem has no cost nor resource).
   `custom_goal` with a goal sets `Problem.goal` to it and has a positive `goal` weight; with any
   other strategy the score does not depend on the goal. `war_cwl` sets `hero_blackouts` to the war
   windows. A task whose `data_id` is in the composition gets a higher value.
@@ -97,7 +97,6 @@ OBJECTIVE_FIELDS = (
     "idle",
     "night",
     "logins",
-    "spill",
     "perturbation",
     "preferred",
 )
@@ -202,16 +201,10 @@ def task(task_id: str, **fields: Any) -> Any:
 
 
 def problem(tasks: Iterable[Any], **overrides: Any) -> Any:
-    """Seven days, no sleep, policy `progress`, gold and elixir in plenty unless overridden."""
-    resources = model().ResourceModel(
-        initial={"gold": 1_000_000, "elixir": 1_000_000},
-        cap={"gold": 2_000_000, "elixir": 2_000_000},
-        income_per_hour={"gold": 1000, "elixir": 1000},
-    )
+    """Seven days, no sleep, policy `progress` unless overridden."""
     fields: dict[str, Any] = {
         "tasks": tuple(tasks),
         "lanes": {"builder": 1, "lab": 1},
-        "resources": resources,
     }
     fields.update(overrides)
     made: Any = support().make_problem(**fields)
@@ -282,8 +275,8 @@ LAB_SPELL = "9108:0:2"
 
 def ranking_problem() -> Any:
     two_hours = 2 * HOUR
-    builder: dict[str, Any] = {"duration_s": two_hours, "cost": {"gold": 1000}}
-    lab: dict[str, Any] = {"lane": "lab", "duration_s": 3 * HOUR, "cost": {"elixir": 1000}}
+    builder: dict[str, Any] = {"duration_s": two_hours}
+    lab: dict[str, Any] = {"lane": "lab", "duration_s": 3 * HOUR}
     return problem(
         [
             task(TH, value=1.8, category="town_hall", tags=("building", "town_hall"), **builder),
@@ -310,7 +303,6 @@ def research_problem() -> Any:
     research: dict[str, Any] = {
         "lane": "lab",
         "duration_s": 4 * HOUR,
-        "cost": {"elixir": 1000},
         "category": "troop",
         "tags": ("troop",),
     }
@@ -340,7 +332,7 @@ def war_problem() -> Any:
     )
 
 
-# Finish-the-town-hall fixture: two builders and a lab, everything affordable; the town hall is
+# Finish-the-town-hall fixture: two builders and a lab, nothing blocks it; the town hall is
 # the best task, and one task of the next level needs it.
 FINISH_TH = "9401:0:2"
 NEXT_LEVEL = "9405:0:1"
@@ -365,7 +357,6 @@ def finish_th_problem() -> Any:
                 "9406:0:2",
                 lane="lab",
                 duration_s=2 * HOUR,
-                cost={"elixir": 1000},
                 category="troop",
                 tags=("troop",),
             ),
@@ -401,14 +392,13 @@ def goal_of(task_ids: Iterable[str]) -> Any:
     return model().Goal(task_ids=frozenset(task_ids))
 
 
-# Play fixture: two builders and a lab, uneven durations, a small gold storage filling fast.
+# Play fixture: two builders and a lab, uneven durations, nights.
 def play_problem() -> Any:
     durations = (1, 2, 3, 5, 7, 11, 13, 6)
     builders = [
         task(
             f"96{n:02d}:0:2",
             duration_s=hours * HOUR,
-            cost={"gold": 600 * hours},
             value=float(hours),
             category=("defense", "army", "resource", "defense")[n % 4],
         )
@@ -419,25 +409,18 @@ def play_problem() -> Any:
             f"97{n:02d}:0:2",
             lane="lab",
             duration_s=hours * HOUR,
-            cost={"elixir": 500 * hours},
             value=float(hours),
             category="troop",
             tags=("troop",),
         )
         for n, hours in enumerate((4, 6, 9))
     ]
-    resources = model().ResourceModel(
-        initial={"gold": 4000, "elixir": 4000},
-        cap={"gold": 8000, "elixir": 8000},
-        income_per_hour={"gold": 2500, "elixir": 1500},
-    )
     calendar = support().make_calendar(
         sleep=[(NOW + 15 * HOUR + day * DAY, NOW + 23 * HOUR + day * DAY) for day in range(7)]
     )
     return problem(
         builders + labs,
         lanes={"builder": 2, "lab": 1},
-        resources=resources,
         calendar=calendar,
     )
 
@@ -477,9 +460,8 @@ def test_apply_strategy_changes_only_values_weights_and_constraints(key: str) ->
     for before, after in zip(prob.tasks, applied.tasks, strict=True):
         for name in ("data_id", "instance", "to_level", "lane", "duration_s", "category", "tags"):
             assert getattr(after, name) == getattr(before, name), (key, before.id, name)
-        assert dict(after.cost) == dict(before.cost), (key, before.id)
         assert after.value >= 0, (key, before.id)
-    for name in ("now", "horizon_end", "frozen", "resources", "calendar", "policy", "modifiers"):
+    for name in ("now", "horizon_end", "frozen", "calendar", "policy", "modifiers"):
         assert getattr(applied, name) == getattr(prob, name), (key, name)
     assert dict(applied.lanes) == dict(prob.lanes), key
 
@@ -513,13 +495,6 @@ def test_low_play_logs_in_at_most_as_often_as_balanced() -> None:
     balanced = run(prob, "balanced")
     low = run(prob, "low_play")
     assert low.sim.metrics.logins <= balanced.sim.metrics.logins
-
-
-def test_resources_loses_at_most_the_spill_of_balanced() -> None:
-    prob = play_problem()
-    balanced = run(prob, "balanced")
-    thrifty = run(prob, "resources")
-    assert sum(thrifty.sim.metrics.spill.values()) <= sum(balanced.sim.metrics.spill.values())
 
 
 def test_a_composed_troop_finishes_its_research_earlier_than_without_composition() -> None:
@@ -630,7 +605,7 @@ def test_finish_th_starts_no_town_hall_upgrade_before_the_current_level_is_done(
     last_current = max(finish.end(name) for name in CURRENT_LEVEL)
     for name in town_halls:
         assert finish.start(name) >= last_current, (name, finish.plan.assignments)
-    # It is affordable: the town hall and the next level are planned within the horizon.
+    # Nothing blocks it: the town hall and the next level are planned within the horizon.
     assert finish.end(FINISH_TH) <= prob.horizon_end
     assert finish.end(NEXT_LEVEL) <= prob.horizon_end
 
@@ -764,20 +739,9 @@ def export_doc() -> dict[str, Any]:
     }
 
 
-def resource(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-
 def manual_doc() -> dict[str, Any]:
-    rate = {"low": 500, "expected": 1000, "high": 1500}
     return {
-        "resources": {
-            "gold": resource(100_000),
-            "elixir": resource(50_000),
-            "dark_elixir": resource(5_000),
-        },
         "builders_total": 3,
-        "farm_rate": {"gold": rate, "elixir": rate, "dark_elixir": rate},
         "magic_items": {},
     }
 

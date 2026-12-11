@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 import clashpilot.planning  # registers the engines; also locates strategies.json
-from clashpilot.planning.model import INVALID_SCORE, Plan, Policy, Problem, ResourceModel
+from clashpilot.planning.model import INVALID_SCORE, Plan, Policy, Problem
 from clashpilot.planning.objective import Objective
 from clashpilot.planning.registry import PLANNERS, PlannerConfig
 from clashpilot.planning.service import DEFAULT_OBJECTIVE
@@ -30,7 +30,7 @@ from support.problems import TEST_CONFIG
 
 TOLERATED_S = 900
 STRATEGIES = Path(clashpilot.planning.__file__).parent / "strategies.json"
-STRATEGIES_SHA256 = "503be85f5b2b6b0d06fcdefbe14e533014ff0d6acda2d43bcad386c1faa72cc9"
+STRATEGIES_SHA256 = "930b9256fa2946caec8b35b28ee5df3f793a99d7b737eed6fc0ac2c5af87541c"
 
 # sha256 of the sorted [task_id, lane, lane_slot, start, end] rows, taken before the fix.
 PROGRESS_DIGESTS = {
@@ -45,11 +45,6 @@ def _problem(seed: int, mode: str) -> Problem:
     return dataclasses.replace(
         generate_problem(60, seed=seed, days=90, builders=2),
         policy=Policy(mode=mode),  # type: ignore[arg-type]
-        resources=ResourceModel(
-            initial={"gold": 10**9, "elixir": 10**9},
-            cap={"gold": 10**10, "elixir": 10**10},
-            income_per_hour={"gold": 0, "elixir": 0},
-        ),
     )
 
 
@@ -135,7 +130,7 @@ def test_the_fix_leaves_progress_plans_unchanged(seed: int, engine: str) -> None
 @pytest.mark.parametrize("seed", [1, 2])
 def test_the_fix_keeps_objective_config_and_strategies(seed: int) -> None:
     _strict_plan("rollout", seed)
-    expected = Objective(value=1.0, idle=0.1, night=0.2, logins=0.05, spill=0.1, preferred=0.1)
+    expected = Objective(value=1.0, idle=0.1, night=0.2, logins=0.05, preferred=0.1)
     assert expected == DEFAULT_OBJECTIVE
     assert tuple(field.name for field in dataclasses.fields(Objective)) == (
         "value",
@@ -143,7 +138,6 @@ def test_the_fix_keeps_objective_config_and_strategies(seed: int) -> None:
         "idle",
         "night",
         "logins",
-        "spill",
         "perturbation",
         "preferred",
     )

@@ -17,10 +17,10 @@ Shapes that the task text leaves open are fixed here:
   levels 2, 3, 4 (H1 -> H2 -> H3) take 24 h each; ten short buildings (category `defense`) whose
   level 2 takes 2 h and unlocks nothing; a town hall upgrade (48 h) that requires the hero's
   level 4 and the ten buildings; a lab research chain of three 10-day levels (longer than all the
-  builder work). Resources are plentiful, the schedule is always available (no sleep). Every plan
-  uses engine `rollout`, profile `repro` and `town_hall_skip_lanes: ["lab"]`, so the builder lane
-  is the work bound (`GET .../critical-path?skip_lanes=lab` says `{"kind": "work", "lane":
-  "builder"}`), as on the real village of the finding;
+  builder work). The schedule is always available (no sleep). Every plan uses engine `rollout`,
+  profile `repro` and `town_hall_skip_lanes: ["lab"]`, so the builder lane is the work bound
+  (`GET .../critical-path?skip_lanes=lab` says `{"kind": "work", "lane": "builder"}`), as on the
+  real village of the finding;
 - "the remaining chain" of a builder task, by hand: H1 72 h, H2 48 h, H3 24 h, a short building
   2 h (`CHAIN_S`). "Ordered by it" reads: a builder task never starts while a builder task with a
   strictly longer chain is ready (its requirements ended) and not yet started;
@@ -29,10 +29,10 @@ Shapes that the task text leaves open are fixed here:
   builders. Here it is `NOW`;
 - the plan requests are four (`REQUESTS`): no strategy, `defense` (the short buildings worth
   x1.5: today's plan without the option starts all ten before H1), `finish_th` (the strategy of the
-  real village) and `defense` with `composition: [lab troop]`, `composition_first` and
-  `farm_mode: "on_demand"` (the combination of the real village). The old plan delaying H1 is
-  checked on `defense`, the one request where today's plan without the option does it; the end of
-  the current level is compared on every request, and must be strictly earlier on `defense`;
+  real village) and `defense` with `composition: [lab troop]` and `composition_first` (the
+  combination of the real village). The old plan delaying H1 is checked on `defense`, the one
+  request where today's plan without the option does it; the end of the current level is compared
+  on every request, and must be strictly earlier on `defense`;
 - "the current level" is the builder tasks other than the town hall (`CURRENT`): the current set
   of `critical-path?skip_lanes=lab`, the lab being skipped; the running forge is counted too;
 - "today's assignments" with `critical_path` false are those the code gave before E38, recorded
@@ -67,7 +67,7 @@ CRITICAL_FLOAT_S = 300
 
 BACKEND = Path(__file__).resolve().parents[2]
 STRATEGIES = BACKEND / "src" / "clashpilot" / "planning" / "strategies.json"
-STRATEGIES_SHA256 = "503be85f5b2b6b0d06fcdefbe14e533014ff0d6acda2d43bcad386c1faa72cc9"
+STRATEGIES_SHA256 = "930b9256fa2946caec8b35b28ee5df3f793a99d7b737eed6fc0ac2c5af87541c"
 
 NOW = 1_795_766_400  # 2026-11-27T08:00:00Z
 EXPORTED_AT = NOW - HOUR
@@ -106,7 +106,6 @@ REQUESTS: dict[str, dict[str, Any]] = {
         "strategy": "defense",
         "composition": [TROOP],
         "composition_first": True,
-        "farm_mode": "on_demand",
     },
 }
 OBJECTIVE_FIELDS = (
@@ -115,7 +114,6 @@ OBJECTIVE_FIELDS = (
     "idle",
     "night",
     "logins",
-    "spill",
     "perturbation",
     "preferred",
 )
@@ -275,17 +273,6 @@ def export_doc() -> dict[str, Any]:
     }
 
 
-def stock(value: int) -> dict[str, Any]:
-    return {"value": value, "status": "confirmed", "as_of": NOW}
-
-
-MANUAL = {
-    "resources": {
-        "gold": stock(1_000_000),
-        "elixir": stock(1_000_000),
-        "dark_elixir": stock(1_000_000),
-    }
-}
 PROFILE = {
     "tz": "UTC",
     "weekly": [],
@@ -318,7 +305,6 @@ def client(tmp_path: Path) -> TestClient:
         201,
     )
     ok(c.put(f"/api/villages/{VILLAGE}/schedule", json=PROFILE))
-    ok(c.put(f"/api/villages/{VILLAGE}/manual", json=MANUAL))
     return c
 
 

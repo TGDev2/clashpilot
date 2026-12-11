@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from typing import Any
 
-from clashpilot.gamedata.rules import BookRule, PotionRule, RuneRule, item_rule
+from clashpilot.gamedata.rules import BookRule, PotionRule, item_rule
 from clashpilot.planning.compile import split_task_id
 from clashpilot.planning.journal import (
     BOOK,
@@ -43,8 +43,6 @@ from clashpilot.planning.journal import (
     ITEM_USED,
     POTION,
     PRIORITY_CHANGED,
-    RESOURCES_CORRECTED,
-    RUNE,
     SCHEDULE_CHANGED,
     SNAPSHOT_IMPORTED,
     TASK_FINISHED,
@@ -70,7 +68,7 @@ from clashpilot.planning.service import (
     strategy_objective,
     with_strategy,
 )
-from clashpilot.planning.simulate import effective_cost, effective_duration, simulate
+from clashpilot.planning.simulate import effective_duration, simulate
 
 REPLAN_PERTURBATION = 0.5
 SCORE_EPSILON = 1e-12
@@ -94,7 +92,6 @@ class Event:
     at: int
     task_id: str | None = None
     item: str | None = None
-    resources: Mapping[str, int] | None = None
     objective: Mapping[str, float] | None = None
     pack_id: str | None = None
 
@@ -145,9 +142,7 @@ def replan(
     config = planner_config(overrides, params.profile)
     carried = carried_jobs(previous.body) if previous.same_snapshot else {}
 
-    before, known = compile_inputs(
-        inputs, now, params.horizon_days, carried, base=params.base, farm_mode=params.farm_mode
-    )
+    before, known = compile_inputs(inputs, now, params.horizon_days, carried, base=params.base)
     base = default_objective(params)
     payload = _checked(event, before, known, inputs, previous, base)
     recorded = JournalEntry(
@@ -164,7 +159,6 @@ def replan(
         params.horizon_days,
         carried,
         base=params.base,
-        farm_mode=params.farm_mode,
     )
     problem, _ = with_strategy(compiled, params)
     objective = objective_of(after_inputs.journal) or base
@@ -257,9 +251,7 @@ def _checked(
         _job(event, _task_of(event), tasks, known)
         return {}
     if event.type == ITEM_USED:
-        return _item(event, problem, tasks, known, inputs)
-    if event.type == RESOURCES_CORRECTED:
-        return {"resources": dict(sorted((event.resources or {}).items()))}
+        return _item(event, tasks, known, inputs)
     if event.type == PRIORITY_CHANGED:
         return {"objective": _weights(event, inputs.journal, base)}
     if event.type == GAME_DATA_UPDATED:
@@ -327,12 +319,10 @@ def _started(
                 f"L'amélioration {name} attend encore {required}.",
             )
     slot = _slot(task, event.at, problem, known, body)
-    cost = effective_cost(problem, task, event.at)
     return {
         "lane": task.lane,
         "lane_slot": slot,
         "end": event.at + effective_duration(problem, task, event.at),
-        "cost": dict(sorted(cost.items())),
     }
 
 
@@ -369,7 +359,6 @@ def _slot(task: Task, at: int, problem: Problem, known: Mapping[str, KnownJob], 
 
 def _item(
     event: Event,
-    problem: Problem,
     tasks: Mapping[str, Task],
     known: Mapping[str, KnownJob],
     inputs: PlanInputs,
@@ -390,23 +379,14 @@ def _item(
                 f"L'objet {name} ne s'applique pas à l'amélioration {job.task_id}.",
             )
         return {"item": name, "effect": BOOK}
-    if isinstance(rule, PotionRule):
-        return {
-            "item": name,
-            "effect": POTION,
-            "lane": rule.lane,
-            "duration_multiplier": rule.duration_multiplier,
-            "duration_s": rule.duration_s,
-        }
-    assert isinstance(rule, RuneRule)
-    cap = problem.resources.cap.get(rule.resource)
-    if cap is None:
-        raise ReplanError(
-            422,
-            "item_not_applicable",
-            f"L'objet {name} demande une réserve de {rule.resource}, et le village n'en a pas.",
-        )
-    return {"item": name, "effect": RUNE, "resource": rule.resource, "value": cap}
+    assert isinstance(rule, PotionRule)
+    return {
+        "item": name,
+        "effect": POTION,
+        "lane": rule.lane,
+        "duration_multiplier": rule.duration_multiplier,
+        "duration_s": rule.duration_s,
+    }
 
 
 def _weights(event: Event, journal: Sequence[JournalEntry], base: Objective) -> dict[str, float]:
