@@ -238,6 +238,14 @@ npm run e2e                 # parcours de bout en bout dans Chromium (Playwright
 npm run verify:full         # verify + tests lents + parcours de bout en bout
 ```
 
+### Serveur de démonstration
+
+`npm run demo` construit le frontend puis sert, sur `http://127.0.0.1:8770/`, l'application sur un
+village fictif (données de `e2e/fixtures`) avec un plan déjà calculé. Options : `--port N`,
+`--fail-manual` (la lecture de la saisie manuelle échoue), `--no-build`, `--dry-run`. Chaque lancement
+crée un dossier de données neuf sous `data/demo/`, ignoré par git, et le laisse en place : rien n'est
+supprimé automatiquement. Pour le vider, supprime-le à la main, serveur arrêté.
+
 ## Mentions
 
 > This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: www.supercell.com/fan-content-policy.
