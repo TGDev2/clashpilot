@@ -1,0 +1,5 @@
+{
+  "horizon_days": 90,
+  "strategy": "finish_th",
+  "critical_path": true
+}

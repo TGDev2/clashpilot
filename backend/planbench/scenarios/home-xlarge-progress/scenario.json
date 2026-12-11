@@ -1,0 +1,14 @@
+{
+  "id": "home-xlarge-progress",
+  "village": "home",
+  "lanes": {
+    "builder": 6,
+    "lab": 1
+  },
+  "goal": "all",
+  "target": null,
+  "clock": 1796623200,
+  "tasks": 400,
+  "running_jobs": 1,
+  "steps": []
+}

@@ -1,0 +1,14 @@
+{
+  "id": "home-large-strict",
+  "village": "home",
+  "lanes": {
+    "builder": 5,
+    "lab": 1
+  },
+  "goal": "town_hall",
+  "target": "7100001:0:10",
+  "clock": 1796623200,
+  "tasks": 300,
+  "running_jobs": 1,
+  "steps": []
+}

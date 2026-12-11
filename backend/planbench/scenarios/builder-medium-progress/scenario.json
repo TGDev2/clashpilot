@@ -1,0 +1,14 @@
+{
+  "id": "builder-medium-progress",
+  "village": "builder",
+  "lanes": {
+    "builder": 3,
+    "lab": 1
+  },
+  "goal": "town_hall",
+  "target": "7200001:0:7",
+  "clock": 1796623200,
+  "tasks": 90,
+  "running_jobs": 1,
+  "steps": []
+}

@@ -1,0 +1,14 @@
+{
+  "id": "home-medium-th-strict",
+  "village": "home",
+  "lanes": {
+    "builder": 4,
+    "lab": 1
+  },
+  "goal": "town_hall",
+  "target": "7100001:0:8",
+  "clock": 1796623200,
+  "tasks": 110,
+  "running_jobs": 1,
+  "steps": []
+}

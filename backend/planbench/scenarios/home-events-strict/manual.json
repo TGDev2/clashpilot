@@ -1,0 +1,13 @@
+{
+  "builders_total": 3,
+  "events": [
+    {
+      "label": "Événement fictif",
+      "start": 1796709600,
+      "end": 1796968800,
+      "lane": "builder",
+      "duration_pct": 80,
+      "base": "home"
+    }
+  ]
+}
