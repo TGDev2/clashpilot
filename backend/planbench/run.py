@@ -72,7 +72,7 @@ class _Api:
         return response.json() if response.content else None
 
 
-def _install(api: _Api, scenario: Scenario, variant: str) -> str:
+def _install(api: _Api, scenario: Scenario) -> str:
     docs = scenario.docs
     api.call("POST", "/api/gamedata/packs", (200, 201), json=docs["pack"])
     api.call("PUT", f"/api/gamedata/packs/{docs['pack']['pack_id']}/active", (200,))
@@ -85,7 +85,7 @@ def _install(api: _Api, scenario: Scenario, variant: str) -> str:
         headers={"content-type": "application/json"},
     )
     village = str(imported["village_id"])
-    manual = adapter.manual_body(docs["manual"], scenario.id, variant)
+    manual = adapter.manual_body(docs["manual"])
     api.call("PUT", f"/api/villages/{village}/manual", (200,), json=manual)
     api.call("PUT", f"/api/villages/{village}/schedule", (200,), json=docs["schedule"])
     return village
@@ -136,12 +136,12 @@ class Pass:
     steps: list[str]
 
 
-def measure_once(scenario: Scenario, engine: str, data_dir: Path, variant: str) -> Pass:
+def measure_once(scenario: Scenario, engine: str, data_dir: Path) -> Pass:
     """One pass of one engine on one scenario, on a new application and data folder."""
     meta = scenario.meta
     api = _Api(data_dir, int(meta["clock"]))
-    village = _install(api, scenario, variant)
-    body = adapter.plan_body(scenario.docs["request"], engine, variant)
+    village = _install(api, scenario)
+    body = adapter.plan_body(scenario.docs["request"], engine)
     started = time.perf_counter()
     plan = api.call("POST", f"/api/villages/{village}/plans", (201,), json=body)
     seconds = time.perf_counter() - started
@@ -190,7 +190,6 @@ def measure(
     engines: Sequence[str],
     passes: int,
     work: Path,
-    variant: str = "on_demand",
     log: Callable[[str], None] = print,
 ) -> dict[str, dict[str, Any]]:
     """`{scenario_id: {"tasks", "engines": {engine: entry}}}`, passes alternating engines."""
@@ -202,9 +201,9 @@ def measure(
             for engine in engines:
                 if engine in failed:
                     continue
-                data_dir = work / scenario.id / variant / f"{engine}-pass{index + 1}"
+                data_dir = work / scenario.id / f"{engine}-pass{index + 1}"
                 try:
-                    one = measure_once(scenario, engine, data_dir, variant)
+                    one = measure_once(scenario, engine, data_dir)
                 except Exception as error:  # recorded, the other pairs go on
                     failed[engine] = _error(scenario.fingerprint, error)
                     log(f"{scenario.id} {engine} pass {index + 1}: error {error}")
@@ -236,14 +235,6 @@ def write_file(path: Path, data: dict[str, Any]) -> None:
     path.write_bytes((json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
-def _section(data: dict[str, Any], variant: str) -> dict[str, Any]:
-    if variant == "tracked":
-        informational = data.setdefault("informational", {})
-        tracked: dict[str, Any] = informational.setdefault("tracked", {"scenarios": {}})
-        return tracked.setdefault("scenarios", {})  # type: ignore[no-any-return]
-    return data.setdefault("scenarios", {})  # type: ignore[no-any-return]
-
-
 COMPARED = ("fingerprint", "quality", "proof")
 
 
@@ -252,7 +243,6 @@ def merge(
     results: dict[str, dict[str, Any]],
     *,
     append: bool,
-    variant: str,
     commit: str,
 ) -> dict[str, Any]:
     """The file after the call: each measured pair replaced, or its passes appended.
@@ -262,7 +252,7 @@ def merge(
     data = json.loads(json.dumps(existing)) if existing is not None else {}
     data.setdefault("format", FORMAT)
     replaced_any = False
-    section = _section(data, variant)
+    section: dict[str, Any] = data.setdefault("scenarios", {})
     for scenario_id, measured in results.items():
         stored = section.setdefault(scenario_id, {"tasks": measured["tasks"], "engines": {}})
         stored["tasks"] = measured["tasks"]

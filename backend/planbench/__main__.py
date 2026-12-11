@@ -78,12 +78,6 @@ def _parser() -> argparse.ArgumentParser:
         help="engine to measure (repeatable; default: all four)",
     )
     measure.add_argument("--passes", type=int, default=3, help="passes per pair (default 3)")
-    measure.add_argument(
-        "--variant",
-        choices=("on_demand", "tracked"),
-        default="on_demand",
-        help="tracked: the informational variant (stocks and rates)",
-    )
     measure.add_argument("--out", help="measure file merged pair by pair (default: stdout)")
     measure.add_argument(
         "--append-passes",
@@ -163,7 +157,7 @@ def _run(args: argparse.Namespace) -> int:
     work = run.new_work_dir(_path(args.work_dir) if args.work_dir else None, "run")
     print(f"work folder: {work}")
     loaded = [scenarios.load(scenario_id) for scenario_id in ids]
-    results = run.measure(loaded, engines, passes, work, args.variant)
+    results = run.measure(loaded, engines, passes, work)
     out = _path(args.out) if args.out else None
     existing = run.read_file(out) if out is not None else None
     try:
@@ -171,7 +165,6 @@ def _run(args: argparse.Namespace) -> int:
             existing,
             results,
             append=args.append_passes,
-            variant=args.variant,
             commit=run.head_commit(),
         )
     except run.MismatchError as error:
@@ -317,7 +310,7 @@ def _compare_quick(before: dict[str, Any], work_dir: str | None, log: Any) -> di
                     log=lambda m: print(m, file=log),
                 )
             )
-    after = run.merge(None, results, append=False, variant="on_demand", commit=run.head_commit())
+    after = run.merge(None, results, append=False, commit=run.head_commit())
     run.write_file(work / "measure.json", after)
     return after
 
