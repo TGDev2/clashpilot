@@ -1,0 +1,14 @@
+{
+  "horizon_days": 90,
+  "strategy": "war_cwl",
+  "war_windows": [
+    {
+      "start": 1796796000,
+      "end": 1796882400
+    },
+    {
+      "start": 1797400800,
+      "end": 1797487200
+    }
+  ]
+}

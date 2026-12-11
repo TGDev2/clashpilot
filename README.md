@@ -9,7 +9,7 @@ Projet non officiel, sans lien avec Supercell.
 
 ## Prérequis
 
-- Node.js 24 ou plus récent
+- Node.js 22.14 (version vérifiée ; la migration vers Node 24 est un travail séparé, non fait)
 - Python 3.13 (sous Windows : le lanceur `py -3.13`)
 
 ## Installation
@@ -237,6 +237,14 @@ node scripts/test-one.mjs <fichier>   # un seul fichier de test (.mjs, .py, .ts,
 npm run e2e                 # parcours de bout en bout dans Chromium (Playwright, plus lent)
 npm run verify:full         # verify + tests lents + parcours de bout en bout
 ```
+
+### Serveur de démonstration
+
+`npm run demo` construit le frontend puis sert, sur `http://127.0.0.1:8770/`, l'application sur un
+village fictif (données de `e2e/fixtures`) avec un plan déjà calculé. Options : `--port N`,
+`--fail-manual` (la lecture de la saisie manuelle échoue), `--no-build`, `--dry-run`. Chaque lancement
+crée un dossier de données neuf sous `data/demo/`, ignoré par git, et le laisse en place : rien n'est
+supprimé automatiquement. Pour le vider, supprime-le à la main, serveur arrêté.
 
 ## Mentions
 

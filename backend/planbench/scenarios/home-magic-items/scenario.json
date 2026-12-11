@@ -1,0 +1,26 @@
+{
+  "id": "home-magic-items",
+  "village": "home",
+  "lanes": {
+    "builder": 3,
+    "lab": 1
+  },
+  "goal": "all",
+  "target": null,
+  "clock": 1796623200,
+  "tasks": 50,
+  "running_jobs": 1,
+  "steps": [
+    {
+      "event": {
+        "type": "item_used",
+        "item": "builder_potion"
+      }
+    },
+    {
+      "compare": {
+        "item": "book_of_building"
+      }
+    }
+  ]
+}

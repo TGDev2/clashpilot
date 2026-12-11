@@ -1,0 +1,14 @@
+{
+  "id": "builder-small-strict",
+  "village": "builder",
+  "lanes": {
+    "builder": 2,
+    "lab": 1
+  },
+  "goal": "all",
+  "target": null,
+  "clock": 1796623200,
+  "tasks": 24,
+  "running_jobs": 1,
+  "steps": []
+}

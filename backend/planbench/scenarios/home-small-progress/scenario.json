@@ -1,0 +1,14 @@
+{
+  "id": "home-small-progress",
+  "village": "home",
+  "lanes": {
+    "builder": 2,
+    "lab": 1
+  },
+  "goal": "all",
+  "target": null,
+  "clock": 1796623200,
+  "tasks": 24,
+  "running_jobs": 1,
+  "steps": []
+}

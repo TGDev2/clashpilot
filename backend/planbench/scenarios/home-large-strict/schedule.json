@@ -1,0 +1,47 @@
+{
+  "tz": "Europe/Paris",
+  "weekly": [
+    {
+      "weekday": null,
+      "start": "23:00",
+      "end": "07:00",
+      "kind": "sleep"
+    },
+    {
+      "weekday": 0,
+      "start": "09:00",
+      "end": "17:30",
+      "kind": "work"
+    },
+    {
+      "weekday": 1,
+      "start": "09:00",
+      "end": "17:30",
+      "kind": "work"
+    },
+    {
+      "weekday": 2,
+      "start": "09:00",
+      "end": "17:30",
+      "kind": "work"
+    },
+    {
+      "weekday": 3,
+      "start": "09:00",
+      "end": "17:30",
+      "kind": "work"
+    },
+    {
+      "weekday": 4,
+      "start": "09:00",
+      "end": "17:30",
+      "kind": "work"
+    }
+  ],
+  "exceptions": [],
+  "policy": {
+    "mode": "strict",
+    "tolerance_minutes": 0,
+    "max_logins_per_day": null
+  }
+}
