@@ -1453,6 +1453,6 @@
       "backend_tests": 1001,
       "frontend_files": 20
     },
-    "verify_seconds": null
+    "verify_seconds": 99.6
   }
 }
