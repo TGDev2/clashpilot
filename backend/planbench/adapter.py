@@ -2,7 +2,8 @@
 
 The scenario files are purely temporal and never change; this module turns them into what the
 API of the measured code accepts. The plan reads no resource since T06: a plan request names its
-engine and the profile `repro`, and every manual event still carries `cost_pct: 100`.
+engine and the profile `repro`; since T09 a manual event carries no `cost_pct`, so the manual
+input is sent as the scenario holds it.
 """
 
 from __future__ import annotations
@@ -19,10 +20,7 @@ def plan_body(request: dict[str, Any], engine: str) -> dict[str, Any]:
 
 
 def manual_body(manual: dict[str, Any]) -> Any:
-    body = copy.deepcopy(manual)
-    for event in body.get("events", []):
-        event.setdefault("cost_pct", 100)
-    return body
+    return copy.deepcopy(manual)
 
 
 def local_plan_body(engine: str, base: str) -> dict[str, Any]:

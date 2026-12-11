@@ -19,7 +19,7 @@ from clashpilot.gamedata.pack import GamePack
 from clashpilot.ingest.diff import diff_snapshots
 from clashpilot.ingest.export import ImportFormatError, parse_export
 from clashpilot.ingest.official_api import CocApiError, fetch_player, match_levels
-from clashpilot.ingest.state import RESOURCES, ManualState, SnapshotItem, VillageSnapshot
+from clashpilot.ingest.state import ManualState, SnapshotItem, VillageSnapshot
 from clashpilot.planning.compile import builder_base_estimate
 from clashpilot.storage.db import open_db
 from clashpilot.storage.packs import load_effective_pack
@@ -70,7 +70,6 @@ class VillageState(BaseModel):
     unknown_ids: list[int]
     unknown_sections: list[str]
     warnings: list[str]
-    resources: dict[str, Provenance]
     builders: Provenance
     builder_base_builders: Provenance
 
@@ -155,18 +154,6 @@ def _builder_base_builders(
     )
 
 
-def _resources(extras: _Extras) -> dict[str, Provenance]:
-    out: dict[str, Provenance] = {}
-    for name in RESOURCES:
-        typed = extras.manual.resources.get(name)
-        out[name] = (
-            Provenance(value=typed.value, status=typed.status, source="manual", as_of=typed.as_of)
-            if typed is not None
-            else Provenance(value=None, status="unknown", source="manual", as_of=None)
-        )
-    return out
-
-
 def _state(
     snapshot: VillageSnapshot, snapshot_id: int, pack: GamePack | None, extras: _Extras
 ) -> VillageState:
@@ -204,7 +191,6 @@ def _state(
         exported_at=snapshot.exported_at,
         format_version=snapshot.format_version,
         items=[item_out(item) for item in snapshot.items],
-        resources=_resources(extras),
         builders=_builders(snapshot, pack, extras),
         builder_base_builders=_builder_base_builders(snapshot, pack, extras),
         running=[
@@ -583,22 +569,11 @@ def sync_village(request: Request, village_id: str) -> SyncOut:
 # ------------------------------------------------------------------------------------ manual
 
 
-class ManualResourceOut(BaseModel):
-    value: int
-    status: str
-    as_of: int
-    source: str = "manual"
-
-
 class ManualOut(BaseModel):
     village_id: str
-    resources: dict[str, ManualResourceOut]
     builders_total: int | None
     builder_base_builders: int | None
     magic_items: dict[str, int]
-    gold_pass: dict[str, Any]
-    farm_rate: dict[str, dict[str, int]]
-    storage_override: dict[str, int]
     events: list[dict[str, Any]]
     source: str = "manual"
     updated_at: int | None
@@ -607,16 +582,9 @@ class ManualOut(BaseModel):
 def _manual_out(village_id: str, manual: ManualState, updated_at: int | None) -> ManualOut:
     return ManualOut(
         village_id=village_id,
-        resources={
-            name: ManualResourceOut(value=r.value, status=r.status, as_of=r.as_of)
-            for name, r in manual.resources.items()
-        },
         builders_total=manual.builders_total,
         builder_base_builders=manual.builder_base_builders,
         magic_items=manual.magic_items,
-        gold_pass=manual.gold_pass,
-        farm_rate={name: rate.model_dump() for name, rate in manual.farm_rate.items()},
-        storage_override={str(k): v for k, v in manual.storage_override.items()},
         events=[event.model_dump() for event in manual.events],
         updated_at=updated_at,
     )

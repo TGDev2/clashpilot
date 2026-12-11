@@ -1230,51 +1230,19 @@ export interface components {
             events: {
                 [key: string]: unknown;
             }[];
-            /** Farm Rate */
-            farm_rate: {
-                [key: string]: {
-                    [key: string]: number;
-                };
-            };
-            /** Gold Pass */
-            gold_pass: {
-                [key: string]: unknown;
-            };
             /** Magic Items */
             magic_items: {
                 [key: string]: number;
             };
-            /** Resources */
-            resources: {
-                [key: string]: components["schemas"]["ManualResourceOut"];
-            };
             /**
              * Source
              * @default manual
              */
             source: string;
-            /** Storage Override */
-            storage_override: {
-                [key: string]: number;
-            };
             /** Updated At */
             updated_at: number | null;
             /** Village Id */
             village_id: string;
-        };
-        /** ManualResourceOut */
-        ManualResourceOut: {
-            /** As Of */
-            as_of: number;
-            /**
-             * Source
-             * @default manual
-             */
-            source: string;
-            /** Status */
-            status: string;
-            /** Value */
-            value: number;
         };
         /**
          * OptionOut
@@ -2100,10 +2068,6 @@ export interface components {
             format_version: string;
             /** Items */
             items: components["schemas"]["VillageItemOut"][];
-            /** Resources */
-            resources: {
-                [key: string]: components["schemas"]["Provenance"];
-            };
             /** Running */
             running: components["schemas"]["RunningJobOut"][];
             /** Snapshot Id */
@@ -2152,21 +2116,9 @@ export interface components {
             reasons: components["schemas"]["Explained"][];
         };
         /**
-         * FarmRate
-         * @description Income per hour, in three scenarios.
-         */
-        FarmRate: {
-            /** Expected */
-            expected: number;
-            /** High */
-            high: number;
-            /** Low */
-            low: number;
-        };
-        /**
          * ManualEvent
-         * @description A bonus or reduction active on one lane of `base` between `start` and `end` (100 = no
-         *     effect).
+         * @description A duration bonus active on one lane of `base` between `start` and `end`: a task started
+         *     then lasts `duration_pct` percent of its duration (100 = no effect).
          */
         ManualEvent: {
             /**
@@ -2175,8 +2127,6 @@ export interface components {
              * @enum {string}
              */
             base: "home" | "builder";
-            /** Cost Pct */
-            cost_pct: number;
             /** Duration Pct */
             duration_pct: number;
             /** End */
@@ -2187,21 +2137,6 @@ export interface components {
             lane: string;
             /** Start */
             start: number;
-        };
-        /**
-         * ManualResource
-         * @description A typed-in stock. Never `unknown`: an absent entry is what means unknown.
-         */
-        ManualResource: {
-            /** As Of */
-            as_of: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "confirmed" | "estimated";
-            /** Value */
-            value: number;
         };
     };
     responses: never;
@@ -2854,24 +2789,8 @@ export interface operations {
                     builders_total?: number | null;
                     /** Events */
                     events?: components["schemas"]["ManualEvent"][];
-                    /** Farm Rate */
-                    farm_rate?: {
-                        [key: string]: components["schemas"]["FarmRate"];
-                    };
-                    /** Gold Pass */
-                    gold_pass?: {
-                        [key: string]: unknown;
-                    };
                     /** Magic Items */
                     magic_items?: {
-                        [key: string]: number;
-                    };
-                    /** Resources */
-                    resources?: {
-                        [key: string]: components["schemas"]["ManualResource"];
-                    };
-                    /** Storage Override */
-                    storage_override?: {
                         [key: string]: number;
                     };
                 };

@@ -672,7 +672,6 @@ def compile_problem(
             tolerance_s=rules.tolerance_minutes * 60,
             max_logins_per_day=rules.max_logins_per_day,
         ),
-        # No pack rule describes the gold pass yet, so `manual.gold_pass` adds no modifier.
         modifiers=tuple(
             Modifier(e.start, e.end, e.lane, e.duration_pct)
             for e in manual.events
