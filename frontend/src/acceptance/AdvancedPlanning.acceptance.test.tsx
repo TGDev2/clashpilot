@@ -1,7 +1,7 @@
 /**
  * E20 acceptance tests: strategies, scenarios, magic items and the manual correction of a pack level (frozen with the exam commit).
  *
- * Contract of the UI these tests drive (everything is French; the UI computes no plan, no forecast and
+ * Contract of the UI these tests drive (everything is French; the UI computes no plan and
  * no ranking: it shows what the API answers; an unknown value is the badge "Inconnu", never 0; epochs
  * are shown with `Intl.DateTimeFormat` in the zone `tz` of `GET .../schedule`, as in E15; the word
  * "optimal" only comes from the proof label; no image at all). The current village is
@@ -51,7 +51,7 @@
  * already ranked), columns "Option" ("Garder", "Utiliser", "Finir avec des gemmes"), "Tâche" (the
  * task id), "Variation du score" (the `score_delta`, `0` for Garder; "Inconnu" when null), "Conséquences"
  * (the French messages; for `gem_finish` the gems). A failure shows the API `message` in an alert. The
- * remaining cost column and the helpers section went with T07 (the plan reads no resource).
+ * cost column of the compare table and the helpers section went with T07 (the plan reads no resource).
  *
  * Fiche d'un niveau (`/donnees/{pack_id}/{data_id}/{level}`, `GET /api/gamedata/packs/{pack_id}/items/
  * {data_id}`): the item name as a heading, "Niveau N", the source label, a form with the number fields
@@ -559,9 +559,9 @@ const S_ITEM = scenario(13, "Objet sans règle", {
   assignments: [],
   proof: null,
 });
-const S_FUNDS = scenario(14, "Sans fonds", {
+const S_BLOCKED = scenario(14, "Sans accès", {
   status: "infeasible",
-  reasons: [{ code: "insufficient_funds", message: "Les fonds manquent pour cette tâche." }],
+  reasons: [{ code: "missing_prerequisite", message: "Un prérequis manque pour cette tâche." }],
   assignments: [],
   proof: null,
 });
@@ -631,7 +631,7 @@ type ScenarioWorldOptions = {
 
 /** The scenarios of the village, stateful: a created scenario joins the list, a deleted one leaves. */
 function scenarioWorld({
-  initial = [S_NOW, S_AWAY, S_ITEM, S_FUNDS],
+  initial = [S_NOW, S_AWAY, S_ITEM, S_BLOCKED],
   creation,
 }: ScenarioWorldOptions) {
   const stored = [...initial] as Array<{ scenario_id: number }>;
@@ -675,13 +675,13 @@ describe("Scénarios", () => {
     open("/scenarios");
     render(<App />);
 
-    for (const name of ["Départ immédiat", "Semaine absente", "Objet sans règle", "Sans fonds"]) {
+    for (const name of ["Départ immédiat", "Semaine absente", "Objet sans règle", "Sans accès"]) {
       await rowWith(name);
     }
     expect(screen.getByRole("checkbox", { name: "Comparer Départ immédiat" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Comparer Semaine absente" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "Comparer Objet sans règle" })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Comparer Sans fonds" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Comparer Sans accès" })).toBeNull();
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
   });
 
@@ -693,9 +693,9 @@ describe("Scénarios", () => {
     const unsupported = await rowWith("Objet sans règle");
     expect(textOf(unsupported)).toContain("Non pris en charge");
     expect(textOf(unsupported)).toContain("Cet objet n'a pas de règle dans le pack.");
-    const infeasible = await rowWith("Sans fonds");
+    const infeasible = await rowWith("Sans accès");
     expect(textOf(infeasible)).toContain("Infaisable");
-    expect(textOf(infeasible)).toContain("Les fonds manquent pour cette tâche.");
+    expect(textOf(infeasible)).toContain("Un prérequis manque pour cette tâche.");
     for (const entry of [unsupported, infeasible]) {
       expect(within(entry).queryAllByRole("table")).toHaveLength(0);
       for (const figure of ["Preuve", "Tâches terminées", "Fin du but", "Estimé"]) {

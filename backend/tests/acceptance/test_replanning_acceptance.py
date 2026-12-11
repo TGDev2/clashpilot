@@ -33,9 +33,8 @@ Shapes that the task text leaves open are fixed here:
 - A job already started keeps its task id as `FrozenJob.task_id`. A job running at the new now is
   listed in the plan as a `frozen` assignment; a job that has ended may be left out, and when it is
   listed it keeps its start, its lane slot and its real end.
-- The plan reads no resource (no stock nor income): the effect of a rune and of
-  `resources_corrected` on the `Problem`, and the stock inputs, were removed from this frozen file
-  with the farm mode; both events, and the cost of a start in the journal, went with T07.
+- The plan reads no resource: the resource inputs and the events that only changed them were
+  removed from this frozen file, and so was the cost of a start in the journal (T07).
 - `GET plans/latest` carries `stale`. `GET journal` answers the rows as a JSON list or under
   `entries`, each `{type, at, task_id, payload, plan_id}`; `task_id` is null for an event without
   task. A refused event changes nothing: same latest plan, same journal, same stored plans.
@@ -921,10 +920,10 @@ def test_an_item_without_pack_rule_is_a_422_unsupported_item_and_changes_nothing
     v = village(tmp_path, export=items_export())
     create_plan(v)
     assert "book_of_heroes" not in items_pack()["rules"]
-    assert "rune_of_elixir" not in items_pack()["rules"]
+    assert "elixir_charm" not in items_pack()["rules"]
 
     refused(v, item_used("book_of_heroes", MORTAR_SHORT, NOW), 422, "unsupported_item")
-    refused(v, item_used("rune_of_elixir", None, NOW), 422, "unsupported_item")
+    refused(v, item_used("elixir_charm", None, NOW), 422, "unsupported_item")
 
 
 def test_a_book_ends_a_running_building_job_at_at(tmp_path: Path) -> None:

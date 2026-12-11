@@ -364,7 +364,7 @@ def overflow() -> Any:
 
 
 def capped_strict() -> Any:
-    """One builder, strict policy with nights (before T08 a small cap made it spill too)."""
+    """One builder, strict policy with nights (before T08 a small cap made it overflow too)."""
     return problem(
         tuple(task(f"{1001 + i}:0:2", hours=i + 1, value=float(i + 1)) for i in range(5)),
         sleep=nights(3),

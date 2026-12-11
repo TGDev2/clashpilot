@@ -23,9 +23,9 @@ Shapes that the task text leaves open are fixed here:
   `Objective()` builds with its defaults.
 - `backend/tests/support/problems.py` is loaded here from its path, whatever makes it importable
   for the other test files.
-- `compile_problem` reads no resource input (stock, income, storage override): the resource parts
-  of this frozen file were removed with the farm mode, and with the engine ledger (T08: the problem
-  is time only); a storage cap comes from the pack storage of the exported levels.
+- `compile_problem` reads no resource input: the resource parts of this frozen file were removed,
+  with the engine's accounting of them (T08: the problem is time only); a storage
+  cap comes from the pack storage of the exported levels.
 
 The feature imports are local to the helpers below, so that each guarantee fails on its own for as
 long as the modules do not exist.

@@ -160,10 +160,10 @@ def test_rows_stored_by_an_older_version_replay_without_their_economy() -> None:
         f"{CANNON}:0:3",
         {"lane": "builder", "lane_slot": 1, "end": NOW + 1800, "cost": {"gold": 2000}},
     )
-    rune = item(2, NOW, {"item": "rune_of_gold", "effect": "rune", "resource": "gold", "value": 9})
-    fix = JournalEntry(3, "resources_corrected", NOW + 5, None, {"resources": {"elixir": 7}})
+    retired_item = item(2, NOW, {"item": "old_item", "effect": "retired", "value": 9})
+    retired_row = JournalEntry(3, "retired_type", NOW + 5, None, {"resources": {"elixir": 7}})
 
-    state, known = replay([fix, rune, old_start], [], EXPORTED_AT)
+    state, known = replay([retired_row, retired_item, old_start], [], EXPORTED_AT)
 
     assert state == JournalState(jobs=(JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 1),))
     assert set(known) == {f"{CANNON}:0:3"}

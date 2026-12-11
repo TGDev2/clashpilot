@@ -16,7 +16,7 @@ Shapes that the task text leaves open are fixed here:
   both keys; `PlanParams.from_json` of a document without them gives an empty sequence and false;
 - `apply_strategy` takes `town_hall_skip_lanes` as a keyword argument (empty by default);
 - `422 unknown_lane` is `{"detail": {"code": "unknown_lane", ...}}`, as for `GET .../critical-path`;
-- "ready, fundable and the lane free" is judged by `simulate`: the composition research, started
+- "ready and the lane free" is judged by `simulate`: the composition research, started
   at that instant on the lane slot of the research outside the composition, after every
   assignment of the plan that starts earlier, gives a plan `simulate` accepts;
 - "today's assignments" are those the code gave before the options existed (`TODAY_*` below);
@@ -320,7 +320,7 @@ def composition_overtaken(
     """`(outside, composition task, instant)` for each lab research outside the composition that
     starts at an instant where a research of the composition not yet started could start instead
     on the same slot: `simulate` accepts the plan made of every assignment starting earlier plus
-    that research at that instant (requirements ended, funds, slot free)."""
+    that research at that instant (requirements ended, slot free)."""
     tasks = {t.id: t for t in problem.tasks}
     starts = {a.task_id: a.start for a in plan.assignments}
     candidates = [t for t in problem.tasks if t.lane == "lab" and t.data_id in composition]

@@ -166,7 +166,7 @@ const ACTIONS = [
     drawbacks: [explained("long", "Occupe un constructeur longtemps.")],
     reliability: {
       level: "medium",
-      factors: [explained("stock_estimated", "Le stock d'élixir est estimé.")],
+      factors: [explained("level_estimated", "Le niveau du laboratoire est estimé.")],
     },
   }),
   action({
@@ -182,7 +182,7 @@ const ACTIONS = [
     drawbacks: [explained("idle", "Un constructeur reste inactif.")],
     reliability: {
       level: "low",
-      factors: [explained("no_income", "Le revenu horaire n'est pas renseigné.")],
+      factors: [explained("no_logins", "Le rythme de connexion n'est pas renseigné.")],
     },
   }),
 ];
@@ -550,7 +550,7 @@ describe("Que faire maintenant ?", () => {
           "Occupe un constructeur longtemps.",
         ],
         "Moyenne",
-        ["Le stock d'élixir est estimé."],
+        ["Le niveau du laboratoire est estimé."],
       ],
       [
         "Attendre la fin de l'amélioration",
@@ -560,7 +560,7 @@ describe("Que faire maintenant ?", () => {
           "Un constructeur reste inactif.",
         ],
         "Faible",
-        ["Le revenu horaire n'est pas renseigné."],
+        ["Le rythme de connexion n'est pas renseigné."],
       ],
     ];
     for (const [name, messages, level, factors] of expected) {

@@ -20,8 +20,8 @@ Shapes that the task text leaves open are fixed here:
   `type`:
   - `{"type": "start_now", "task_id"}`: the task starts at the earliest instant the simulator
     accepts (lanes, frozen jobs, prerequisites, availability); if prerequisites forbid it within
-    the horizon, the scenario is `infeasible`. The plan reads no resource (no stock nor income):
-    the resource parts of this frozen file were removed with the farm mode.
+    the horizon, the scenario is `infeasible`. The plan reads no resource: the resource
+    parts of this frozen file were removed.
   - `{"type": "reserve_builder", "count", "until"}`: `count` builders fewer from `now` until the UTC
     epoch `until`; the running jobs of the export count in the reduced capacity (an overlay never
     moves a FrozenJob). A reservation is never listed in `assignments`.

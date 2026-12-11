@@ -216,7 +216,7 @@ const DISCOUNT_EDGE = {
 };
 
 const REASONS = [
-  { code: "insufficient_funds", message: "Les réserves ne suffiront pas à lancer l'amélioration." },
+  { code: "missing_prerequisite", message: "Un prérequis manque pour lancer l'amélioration." },
   { code: "no_slot", message: "Aucun instant de l'horizon ne permet ce lancement." },
 ];
 

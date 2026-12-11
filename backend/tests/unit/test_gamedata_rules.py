@@ -45,14 +45,15 @@ def test_the_fictional_pack_rules_are_read_with_their_types() -> None:
     assert gem.rates == (GemRate(3600, 7), GemRate(86400, 120))
 
 
-def test_a_rune_rule_of_the_pack_is_not_read() -> None:
+def test_a_rule_of_the_pack_that_no_reader_knows_is_not_read() -> None:
     pack = items_pack()
 
-    assert "rune_of_gold" in pack.data.rules
-    assert item_rule(pack, "rune_of_gold") is None
+    unread = [name for name in pack.data.rules if item_rule(pack, name) is None]
+    assert unread, "the fixture pack holds a rule no reader knows"
+    assert "helper_upgrade" in unread
 
 
-@pytest.mark.parametrize("name", ["book_of_heroes", "rune_of_elixir", "pet_potion", "hammer"])
+@pytest.mark.parametrize("name", ["book_of_heroes", "elixir_charm", "pet_potion", "hammer"])
 def test_an_item_without_rule_is_not_supported(name: str) -> None:
     assert item_rule(items_pack(), name) is None
 

@@ -175,8 +175,8 @@ def test_an_unknown_weight_is_refused() -> None:
     refused(Event("priority_changed", NOW, objective={"speed": 1.0}), 422, "invalid_event")
 
 
-def test_a_rune_is_no_longer_a_supported_item() -> None:
-    refused(Event("item_used", NOW, item="rune_of_gold"), 422, "unsupported_item")
+def test_an_item_rule_no_reader_knows_is_not_a_supported_item() -> None:
+    refused(Event("item_used", NOW, item="helper_upgrade"), 422, "unsupported_item")
 
 
 def test_a_task_cannot_start_before_its_prerequisites() -> None:

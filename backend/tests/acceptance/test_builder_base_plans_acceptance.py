@@ -30,8 +30,8 @@ export `fixtures/exports/fictional_export_builder_base.json` of E30 (exported at
 which this file adds, in memory, a second star laboratory troop (`LANCER`, level 2 lasts 10 days)
 so that the star laboratory holds two researches. The builder base: three builders busy until
 `NOW + 23 h`, `+ 47 h` and `+ 71 h`, the star laboratory busy until `NOW + 2 h`. No resource is
-typed in: the plan reads none (the resource parts of this frozen file were removed with the farm
-mode). Always available, no sleep. `composition_first` with the composition `[GRUNT]` starts the
+typed in: the plan reads none (the resource parts of this frozen file were removed).
+Always available, no sleep. `composition_first` with the composition `[GRUNT]` starts the
 grunt's research first. Under `finish_th` the builder hall waits for the lancer's research,
 unless the lab is skipped.
 """
@@ -67,16 +67,8 @@ FIXTURES = BACKEND / "tests" / "fixtures"
 PACK = FIXTURES / "packs" / "fictional_pack_builder_base.json"
 EXPORT = FIXTURES / "exports" / "fictional_export_builder_base.json"
 MIGRATIONS_DIR = BACKEND / "src" / "clashpilot" / "storage" / "migrations"
-MIGRATIONS_BEFORE_E32 = (
-    "0001_gamedata.sql",
-    "0002_pack_overrides.sql",
-    "0003_villages.sql",
-    "0004_manual_state.sql",
-    "0005_schedule.sql",
-    "0006_plans.sql",
-    "0007_journal.sql",
-    "0008_scenarios.sql",
-    "0009_manual_history.sql",
+MIGRATIONS_BEFORE_E32 = tuple(
+    sorted(path.name for path in MIGRATIONS_DIR.glob("*.sql") if int(path.name[:4]) <= 9)
 )
 
 NOW = 1_795_852_800  # 2026-11-28T08:00:00Z
@@ -133,8 +125,8 @@ BUILDER_CURRENT = {task(BUBBLE, 3), task(ROTOR, 3), task(GRUNT, 3), task(LANCER,
 BUILDER_CURRENT_OUTSIDE_LAB = {task(BUBBLE, 3), task(ROTOR, 3)}
 
 # (task id, lane, slot, start - NOW, end - NOW, status) of the home plan `POST plans` gave before
-# E32 for `ENGINE` without `base`, with its other figures. Its input hash and its `no_farm_rate`
-# warning, which came from the resource inputs, are no longer pinned.
+# E32 for `ENGINE` without `base`, with its other figures. Its input hash and its warnings,
+# which came from the resource inputs, are no longer pinned.
 TODAY_HOME_ROWS = [
     ("9300001:0:2", "builder", 1, 0, 172800, "planned"),
     ("9300003:0:2", "builder", 0, 172800, 259200, "planned"),

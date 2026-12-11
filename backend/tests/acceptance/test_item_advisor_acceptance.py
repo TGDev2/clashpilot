@@ -21,8 +21,8 @@ Shapes that the task text leaves open are fixed here:
 - `POST /api/villages/{village_id}/gems/compare` takes `{"candidate_tasks"?, "engine"?,
   "profile"?}` and compares keeping the gems with finishing a job with gems.
 - Both answer 200 with `{"status", "reasons", "options", "proof", "reference_plan_id", "scope"}`.
-  The runes and the helpers' upgrades went with T07 (the plan reads no resource): their parts of
-  this frozen file were removed.
+  The helpers' upgrades and the other resource items went with T07 (the plan reads no resource):
+  their parts of this frozen file were removed.
   - `status` is `ok`, `unsupported` (the rule is absent or malformed in the active pack) or, for an
     item, `unavailable` (`magic_items` of the manual input gives it quantity 0). `reasons` is a
     list of `{"code", "message"}` (French message), non-empty unless `ok`; an item without its rule

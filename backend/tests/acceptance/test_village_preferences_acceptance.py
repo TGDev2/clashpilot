@@ -62,16 +62,7 @@ CRITICAL_EXPORT = FIXTURES / "exports" / "fictional_export_critical.json"
 BUILDER_PACK = FIXTURES / "packs" / "fictional_pack_builder_base.json"
 BUILDER_EXPORT = FIXTURES / "exports" / "fictional_export_builder_base.json"
 MIGRATIONS_BEFORE_E35 = {
-    "0001_gamedata.sql",
-    "0002_pack_overrides.sql",
-    "0003_villages.sql",
-    "0004_manual_state.sql",
-    "0005_schedule.sql",
-    "0006_plans.sql",
-    "0007_journal.sql",
-    "0008_scenarios.sql",
-    "0009_manual_history.sql",
-    "0010_plan_base.sql",
+    path.name for path in MIGRATIONS_DIR.glob("*.sql") if int(path.name[:4]) <= 10
 }
 
 NOW = 1_795_766_400  # 2026-11-27T08:00:00Z
@@ -395,7 +386,7 @@ def test_an_unknown_key_is_refused_with_invalid_request(
     assert get_prefs(v) == {"critical_path": True}
 
 
-@pytest.mark.parametrize("doc", [[], "on_demand", 1, None], ids=["list", "string", "int", "null"])
+@pytest.mark.parametrize("doc", [[], "text", 1, None], ids=["list", "string", "int", "null"])
 def test_a_document_that_is_not_an_object_is_refused_with_invalid_request(
     tmp_path: Path, doc: Any
 ) -> None:

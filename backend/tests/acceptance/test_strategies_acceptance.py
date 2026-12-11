@@ -332,7 +332,7 @@ def war_problem() -> Any:
     )
 
 
-# Finish-the-town-hall fixture: two builders and a lab, everything affordable; the town hall is
+# Finish-the-town-hall fixture: two builders and a lab, nothing blocks it; the town hall is
 # the best task, and one task of the next level needs it.
 FINISH_TH = "9401:0:2"
 NEXT_LEVEL = "9405:0:1"
@@ -605,7 +605,7 @@ def test_finish_th_starts_no_town_hall_upgrade_before_the_current_level_is_done(
     last_current = max(finish.end(name) for name in CURRENT_LEVEL)
     for name in town_halls:
         assert finish.start(name) >= last_current, (name, finish.plan.assignments)
-    # It is affordable: the town hall and the next level are planned within the horizon.
+    # Nothing blocks it: the town hall and the next level are planned within the horizon.
     assert finish.end(FINISH_TH) <= prob.horizon_end
     assert finish.end(NEXT_LEVEL) <= prob.horizon_end
 

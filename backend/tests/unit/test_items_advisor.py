@@ -115,7 +115,7 @@ def test_an_item_absent_from_the_manual_input_is_still_compared(tmp_path: Path) 
 
 def test_every_running_job_a_rate_covers_has_its_priced_finish(tmp_path: Path) -> None:
     # The cannon (25 min left) is on the cheap rate, the hero (3 h left) on the dear one; no
-    # stock of gems is read, so neither is left out.
+    # gem count is read, so neither is left out.
     answer = post(client_for(tmp_path), "gems/compare", {})
     finishes = {o["task_id"]: o["gems"] for o in answer["options"] if o["kind"] == "gem_finish"}
     assert finishes == {CANNON_TASK: 7, "9000006:0:2": 120}

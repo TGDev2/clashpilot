@@ -22,10 +22,9 @@ Shapes that the task text leaves open are fixed here:
   export (lane read from the pack, so a running research or a home job does not count), at
   least 1.
 - The builder base capacity never reads `builders_total` nor the builder huts.
-- Resources of a village: those its pack items cost or store. The manual input holds no resource
-  (stock, income, storage override, event `cost_pct`): those parts of the frozen tests were
-  removed with the farm mode and T09. Since T08 a problem holds no resource, cost nor `cost_pct`
-  at all: the golden file lost those keys and the storage-cap and cost assertions were removed.
+- Resources of a village: those its pack items cost or store. The manual input holds no resource:
+  those parts of the frozen tests were removed. Since T08 a problem holds no resource nor cost at
+  all: the golden file lost those keys and the storage-cap and cost assertions were removed.
 
 Fictional data only (ADR-2): the pack `fixtures/packs/fictional_pack_builder_base.json` and the
 export `fixtures/exports/fictional_export_builder_base.json` (exported at `NOW - 1 h`). The home

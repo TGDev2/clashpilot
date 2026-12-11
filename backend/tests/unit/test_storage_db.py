@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -273,6 +274,11 @@ def test_0012_recomputes_the_reliability_level_from_the_factors_left(tmp_path: P
     fictional = {"code": "fictional_pack", "message": "m", "value": True}
     stale = {"code": "stale_resource", "message": "m", "value": "gold"}
     aging = {"code": "aging_resource", "message": "m", "value": "gold"}
+    # the warning the migration removes is read from the migration: it is its history, not ours
+    sql_0012 = (MIGRATIONS_DIR / "0012_drop_resources.sql").read_text(encoding="utf-8")
+    removed = re.search(r"item\.value IS NOT '(\w+)'", sql_0012)
+    assert removed, "0012 no longer removes a warning"
+    warnings = json.dumps([removed.group(1), "other"])
     stored = [
         {"level": "low", "factors": [fictional, stale]},
         {"level": "medium", "factors": [aging]},
@@ -287,8 +293,8 @@ def test_0012_recomputes_the_reliability_level_from_the_factors_left(tmp_path: P
                 "INSERT INTO plans (village_id, created_at, now, input_hash, engine, profile, "
                 "pack_id, proof, assignments, trace, warnings, params, body, explanations, "
                 "reliability) VALUES ('V', 0, 0, 'h', 'rollout', 'repro', 'p', '{}', '[]', '[]', "
-                "'[\"no_farm_rate\", \"other\"]', '{}', '{}', '{}', ?)",
-                (json.dumps(reliability),),
+                "?, '{}', '{}', '{}', ?)",
+                (warnings, json.dumps(reliability)),
             )
         connection.commit()
     finally:

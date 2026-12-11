@@ -46,7 +46,7 @@ def test_an_assignment_a_newer_export_shows_done_neither_runs_nor_blocks() -> No
     )
 
 
-# The plan no longer reads stocks: a ready task left out of the plan is no longer reached through
+# The plan no longer reads resources: a ready task left out of the plan is no longer reached through
 # HTTP (an unpaid upgrade did that). `planned_start` and `delay_s` are then null.
 
 
