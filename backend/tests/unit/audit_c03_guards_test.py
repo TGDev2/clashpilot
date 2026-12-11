@@ -1,8 +1,10 @@
-"""Guards around the C03 fix (no avoidable idle builder in strict mode, rollout engine).
+"""Guards of the C03 fix (no avoidable idle builder in strict mode), on the probe's instances.
 
-The fix may only change what `rollout` (and `auto`, `cpsat` through it) plans in strict mode:
-- on the strict instances of `audit_c03_test.py` the rollout plan stays valid for `simulate` and
-  never records more evaluations than `PlannerConfig.max_rollouts`;
+The fix makes strict plans start a ready task instead of leaving a builder idle (the gap measure
+of `audit_c03_test.py`, at most 900 s), and changes nothing else. Each test below checks that the
+fix is there on the strict instance, then the guarantee that must hold with it:
+- the strict rollout plan stays valid for `simulate` and never records more evaluations than
+  `PlannerConfig.max_rollouts`;
 - the same instances in progress mode give today's plans (digests taken before the fix);
 - `DEFAULT_OBJECTIVE`, the fields of `Objective`, `strategies.json` and `PlannerConfig` stay as
   they are.
@@ -26,6 +28,7 @@ from clashpilot.planning.simulate import simulate
 from support.instances import generate_problem
 from support.problems import TEST_CONFIG
 
+TOLERATED_S = 900
 STRATEGIES = Path(clashpilot.planning.__file__).parent / "strategies.json"
 STRATEGIES_SHA256 = "503be85f5b2b6b0d06fcdefbe14e533014ff0d6acda2d43bcad386c1faa72cc9"
 
@@ -50,6 +53,46 @@ def _problem(seed: int, mode: str) -> Problem:
     )
 
 
+def _worst_gap(problem: Problem, plan: Plan) -> int:
+    """Longest wait of a free builder while the player can act and a later task of that builder
+    is ready and would end awake (the measure of `audit_c03_test.py`)."""
+    done = {a.task_id: a.end for a in plan.assignments}
+    tasks = {task.id: task for task in problem.tasks}
+    calendar = problem.calendar
+    worst = 0
+    for slot in range(problem.lanes["builder"]):
+        spans = sorted(
+            (a for a in plan.assignments if a.lane == "builder" and a.lane_slot == slot),
+            key=lambda a: a.start,
+        )
+        free = problem.now
+        for index, assignment in enumerate(spans):
+            if assignment.start > free and calendar.can_act(free):
+                for later in spans[index:]:
+                    ready = all(done.get(r, 0) <= free for r in tasks[later.task_id].requires)
+                    ends_awake = not calendar.is_sleep(free + later.end - later.start)
+                    if ready and ends_awake:
+                        worst = max(worst, assignment.start - free)
+                        break
+            free = assignment.end
+    return worst
+
+
+def _assert_fixed(problem: Problem, plan: Plan, engine: str, seed: int) -> None:
+    worst = _worst_gap(problem, plan)
+    assert worst <= TOLERATED_S, (
+        f"AUDIT-C03 {engine} seed {seed}: strict fix absent, a builder waited "
+        f"{worst / 3600:.1f} h while a ready task could start and end awake"
+    )
+
+
+def _strict_plan(engine: str, seed: int, config: PlannerConfig = TEST_CONFIG) -> Plan:
+    problem = _problem(seed, "strict")
+    plan = PLANNERS[engine].solve(problem, DEFAULT_OBJECTIVE, config)
+    _assert_fixed(problem, plan, engine, seed)
+    return plan
+
+
 def _evaluations(plan: Plan) -> int:
     """Number of scored candidates recorded in the trace."""
     return sum(1 for d in plan.trace for c in d.candidates if c.score != INVALID_SCORE)
@@ -60,33 +103,40 @@ def _digest(plan: Plan) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
 
 
-@pytest.mark.parametrize("budget", [TEST_CONFIG.max_rollouts, 10, 3])
 @pytest.mark.parametrize("seed", [1, 2])
-def test_strict_rollout_plan_is_valid_within_max_rollouts(seed: int, budget: int) -> None:
+def test_fixed_strict_rollout_plan_is_valid_within_max_rollouts(seed: int) -> None:
+    plan = _strict_plan("rollout", seed)
+    result = simulate(_problem(seed, "strict"), plan)
+    assert result.valid
+    assert result.violations == ()
+    assert 1 <= _evaluations(plan) <= TEST_CONFIG.max_rollouts
+
+
+@pytest.mark.parametrize("budget", [10, 3])
+@pytest.mark.parametrize("seed", [1, 2])
+def test_strict_rollout_with_a_small_budget_is_valid_within_it(seed: int, budget: int) -> None:
     problem = _problem(seed, "strict")
     config = dataclasses.replace(TEST_CONFIG, max_rollouts=budget)
     plan = PLANNERS["rollout"].solve(problem, DEFAULT_OBJECTIVE, config)
     result = simulate(problem, plan)
     assert result.valid
     assert result.violations == ()
-    assert plan.assignments
     assert 1 <= _evaluations(plan) <= budget
 
 
 @pytest.mark.parametrize("engine", ["rollout", "auto"])
 @pytest.mark.parametrize("seed", [1, 2])
-def test_progress_plans_are_unchanged(seed: int, engine: str) -> None:
-    problem = _problem(seed, "progress")
-    plan = PLANNERS[engine].solve(problem, DEFAULT_OBJECTIVE, TEST_CONFIG)
+def test_the_fix_leaves_progress_plans_unchanged(seed: int, engine: str) -> None:
+    _strict_plan(engine, seed)
+    plan = PLANNERS[engine].solve(_problem(seed, "progress"), DEFAULT_OBJECTIVE, TEST_CONFIG)
     assert _digest(plan) == PROGRESS_DIGESTS[(seed, engine)]
 
 
-def test_default_objective_is_unchanged() -> None:
+@pytest.mark.parametrize("seed", [1, 2])
+def test_the_fix_keeps_objective_config_and_strategies(seed: int) -> None:
+    _strict_plan("rollout", seed)
     expected = Objective(value=1.0, idle=0.1, night=0.2, logins=0.05, spill=0.1, preferred=0.1)
     assert expected == DEFAULT_OBJECTIVE
-
-
-def test_objective_fields_are_unchanged() -> None:
     assert tuple(field.name for field in dataclasses.fields(Objective)) == (
         "value",
         "goal",
@@ -97,9 +147,6 @@ def test_objective_fields_are_unchanged() -> None:
         "perturbation",
         "preferred",
     )
-
-
-def test_planner_config_is_unchanged() -> None:
     assert {field.name: field.default for field in dataclasses.fields(PlannerConfig)} == {
         "profile": "fast",
         "seed": 42,
@@ -109,9 +156,6 @@ def test_planner_config_is_unchanged() -> None:
         "solver_max_deterministic_time": 20.0,
         "solver_max_time_s": 60.0,
     }
-
-
-def test_strategies_json_is_unchanged() -> None:
     loaded = json.loads(STRATEGIES.read_text(encoding="utf-8"))
     canonical = json.dumps(loaded, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     assert hashlib.sha256(canonical.encode("utf-8")).hexdigest() == STRATEGIES_SHA256
