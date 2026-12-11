@@ -43,7 +43,6 @@ EVENT_LABELS = {
     "task_finished": "fin d'une amélioration",
     "priority_changed": "nouvelles priorités",
     "item_used": "objet magique utilisé",
-    "resources_corrected": "stock corrigé",
     "schedule_changed": "horaires modifiés",
     "game_data_updated": "données de jeu mises à jour",
     "snapshot_imported": "nouvel export du village",

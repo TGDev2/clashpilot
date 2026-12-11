@@ -1,12 +1,12 @@
 """The journal of a village, replayed into what `compile_problem` needs (E11). Pure module.
 
 An entry is `{type, at, task_id, payload}`. Its payload holds every value the replay reads, fixed
-when the event was recorded (cost, slot and end of a start; lane, multiplier and duration of a
-potion; value of a rune), so that a later pack never rewrites what already happened.
+when the event was recorded (lane, slot and end of a start; lane, multiplier and duration of a
+potion), so that a later pack never rewrites what already happened. Any other key of a row stored
+by an older version is ignored, as is a row of a type no longer recorded.
 
 Entries are replayed by date. An event about a job dated before the export is already visible in
-it and changes no job (the export shows the level it reached), but the cost of a start is paid
-whenever it happened, after the stock observation it follows. A job of the journal keeps the task
+it and changes no job (the export shows the level it reached). A job of the journal keeps the task
 id it was started under; `compile_problem` puts it back on its instance.
 """
 
@@ -18,14 +18,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from clashpilot.gamedata.rules import PotionRule
-from clashpilot.planning.compile import JobFact, JournalState, Payment, RunningRef, StockFact
+from clashpilot.planning.compile import JobFact, JournalState, RunningRef
 from clashpilot.planning.objective import Objective
 
 TASK_STARTED = "task_started"
 TASK_FINISHED = "task_finished"
 PRIORITY_CHANGED = "priority_changed"
 ITEM_USED = "item_used"
-RESOURCES_CORRECTED = "resources_corrected"
 SCHEDULE_CHANGED = "schedule_changed"
 GAME_DATA_UPDATED = "game_data_updated"
 SNAPSHOT_IMPORTED = "snapshot_imported"
@@ -34,7 +33,6 @@ EVENT_TYPES = (
     TASK_FINISHED,
     PRIORITY_CHANGED,
     ITEM_USED,
-    RESOURCES_CORRECTED,
     SCHEDULE_CHANGED,
     GAME_DATA_UPDATED,
     SNAPSHOT_IMPORTED,
@@ -42,7 +40,6 @@ EVENT_TYPES = (
 
 BOOK = "book"
 POTION = "potion"
-RUNE = "rune"
 
 
 @dataclass(frozen=True)
@@ -109,13 +106,10 @@ def replay(
         start, slot = carried.get(ref.task_id, (None, None))
         jobs[ref.task_id] = KnownJob(ref.task_id, ref.lane, ref.end, start, slot)
     exported = {name: job for name, job in jobs.items()}
-    stock: list[StockFact] = []
-    payments: list[Payment] = []
     for entry in chronological(entries):
         payload, at = entry.payload, entry.at
         visible = at < exported_at  # the export already shows what this event did to a job
         if entry.type == TASK_STARTED:
-            payments.append(Payment(at, {k: int(v) for k, v in payload["cost"].items()}))
             if not visible and entry.task_id is not None:
                 jobs[entry.task_id] = KnownJob(
                     entry.task_id,
@@ -129,22 +123,17 @@ def replay(
             _ended(jobs, entry.task_id, at)
         elif entry.type == ITEM_USED:
             effect = payload.get("effect")
-            if effect == RUNE:
-                stock.append(StockFact(str(payload["resource"]), at, int(payload["value"])))
-            elif effect == BOOK and not visible:
+            if effect == BOOK and not visible:
                 _ended(jobs, entry.task_id, at)
             elif effect == POTION and not visible:
                 _potion(jobs, payload, at)
-        elif entry.type == RESOURCES_CORRECTED:
-            for name, value in sorted(payload["resources"].items()):
-                stock.append(StockFact(str(name), at, int(value)))
 
     facts = tuple(
         JobFact(job.task_id, job.end, job.start, job.lane_slot)
         for name, job in sorted(jobs.items())
         if job != exported.get(name) or job.start is not None or job.lane_slot is not None
     )
-    return JournalState(jobs=facts, stock=tuple(stock), payments=tuple(payments)), jobs
+    return JournalState(jobs=facts), jobs
 
 
 def objective_of(entries: Sequence[JournalEntry]) -> Objective | None:

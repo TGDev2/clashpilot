@@ -87,27 +87,8 @@ class JobFact:
 
 
 @dataclass(frozen=True)
-class StockFact:
-    """The stock of `resource` observed at `at`, in whole units (correction or rune)."""
-
-    resource: str
-    at: int
-    value: int
-
-
-@dataclass(frozen=True)
-class Payment:
-    """The cost paid at `at` by a job the journal saw start."""
-
-    at: int
-    cost: Mapping[str, int]
-
-
-@dataclass(frozen=True)
 class JournalState:
     jobs: tuple[JobFact, ...] = ()
-    stock: tuple[StockFact, ...] = ()
-    payments: tuple[Payment, ...] = ()
 
 
 @dataclass(frozen=True)

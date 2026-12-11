@@ -29,7 +29,6 @@ ENGINE = {"engine": "rollout", "profile": "repro"}
 def client_for(
     tmp_path: Path,
     *,
-    gems: int = 500,
     magic_items: dict[str, int] | None = None,
     hero_left: int = 3 * 3600,
     plan: bool = True,
@@ -63,14 +62,7 @@ def client_for(
     )
     assert response.status_code in (200, 201), response.text
 
-    def typed(value: int) -> dict[str, Any]:
-        return {"value": value, "status": "confirmed", "as_of": EXPORTED_AT}
-
-    manual = {
-        "resources": {"gems": typed(gems)},
-        "builders_total": 3,
-        "magic_items": magic_items or {},
-    }
+    manual = {"builders_total": 3, "magic_items": magic_items or {}}
     assert client.put(f"/api/villages/{VILLAGE}/manual", json=manual).status_code == 200
     profile = {
         "tz": "Europe/Paris",
@@ -116,18 +108,19 @@ def test_a_candidate_the_book_does_not_cover_is_skipped_with_its_reason(tmp_path
 
 def test_an_item_absent_from_the_manual_input_is_still_compared(tmp_path: Path) -> None:
     # No quantity typed means unknown, not zero: only a typed 0 makes it unavailable.
-    client = client_for(tmp_path, magic_items={"rune_of_gold": 0})
+    client = client_for(tmp_path, magic_items={"book_of_building": 0})
     assert post(client, "items/compare", {"item": "builder_potion"})["status"] == "ok"
-    assert post(client, "items/compare", {"item": "rune_of_gold"})["status"] == "unavailable"
+    assert post(client, "items/compare", {"item": "book_of_building"})["status"] == "unavailable"
 
 
-def test_a_finish_the_typed_gems_cannot_pay_is_left_out_with_a_reason(tmp_path: Path) -> None:
-    # 100 gems: the cannon (7 gems) can be finished, the hero (3 h left, 120 gems) cannot.
-    answer = post(client_for(tmp_path, gems=100), "gems/compare", {})
-    finishes = {o["task_id"]: o for o in answer["options"] if o["kind"] == "gem_finish"}
-    assert set(finishes) == {CANNON_TASK}
-    assert finishes[CANNON_TASK]["gems"] == 7
-    assert [r["code"] for r in answer["reasons"]] == ["not_enough_gems"]
+def test_every_running_job_a_rate_covers_has_its_priced_finish(tmp_path: Path) -> None:
+    # The cannon (25 min left) is on the cheap rate, the hero (3 h left) on the dear one; no
+    # stock of gems is read, so neither is left out.
+    answer = post(client_for(tmp_path), "gems/compare", {})
+    finishes = {o["task_id"]: o["gems"] for o in answer["options"] if o["kind"] == "gem_finish"}
+    assert finishes == {CANNON_TASK: 7, "9000006:0:2": 120}
+    assert answer["reasons"] == []
+    assert "helpers" not in answer
 
 
 def test_a_job_longer_than_every_rate_has_no_gem_option(tmp_path: Path) -> None:

@@ -57,13 +57,31 @@ async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=exc.status)
 
 
+def _unknown_event_type(errors: Sequence[Mapping[str, Any]]) -> str | None:
+    """The tag of a body whose `type` names no known event, else None.
+
+    The event body of `POST .../plans/{plan_id}/events` is the only request body that is a union
+    told apart by its `type` (E11): an unknown type there, such as `resources_corrected` removed by
+    T07, is an `invalid_event` rather than a malformed request.
+    """
+    for entry in errors:
+        if entry.get("type") == "union_tag_invalid" and tuple(entry.get("loc", ())) == ("body",):
+            return str((entry.get("ctx") or {}).get("tag", ""))
+    return None
+
+
 async def _request_validation_handler(
     _request: Request, exc: RequestValidationError
 ) -> JSONResponse:
     problems = [
         f"{'.'.join(str(part) for part in entry['loc'])}: {entry['msg']}" for entry in exc.errors()
     ]
-    detail = error_detail("invalid_request", "Requête invalide.", problems)
+    tag = _unknown_event_type(exc.errors())
+    if tag is not None:
+        message = f"Type d'événement inconnu : {tag}."
+        detail = error_detail("invalid_event", message, problems)
+    else:
+        detail = error_detail("invalid_request", "Requête invalide.", problems)
     return JSONResponse({"detail": detail}, status_code=422)
 
 

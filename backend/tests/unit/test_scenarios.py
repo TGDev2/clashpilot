@@ -38,10 +38,12 @@ def problem(**overrides: Any) -> Any:
             make_task(TROOP, lane="lab", cost={"elixir": 100}),
         ),
         "lanes": {"builder": 2, "lab": 1},
+        # As `compile_problem` gives it since T06: no stock nor income is read.
         "resources": ResourceModel(
-            initial={"gold": 1000, "elixir": 5000},
+            initial={},
             cap={"gold": 20_000, "elixir": 20_000},
-            income_per_hour={"gold": 1000, "elixir": 1000},
+            income_per_hour={},
+            on_demand=frozenset({"gold", "elixir"}),
         ),
     }
     fields.update(overrides)
@@ -52,12 +54,11 @@ def task_of(prob: Any, name: str) -> Any:
     return next(t for t in prob.tasks if t.id == name)
 
 
-def test_earliest_start_waits_for_the_income_to_cover_the_cost() -> None:
+def test_earliest_start_never_waits_for_funds() -> None:
     prob = problem()
     assignment = earliest_start(prob, task_of(prob, CANNON), NOW)
-    # 4000 gold missing at 1000 per hour.
-    assert assignment.start == NOW + 4 * HOUR
-    assert assignment.end == NOW + 5 * HOUR
+    assert assignment.start == NOW
+    assert assignment.end == NOW + HOUR
 
 
 def test_earliest_start_waits_for_a_free_slot_and_the_end_of_the_sleep() -> None:
@@ -65,7 +66,6 @@ def test_earliest_start_waits_for_a_free_slot_and_the_end_of_the_sleep() -> None
     prob = problem(
         lanes={"builder": 1, "lab": 1},
         frozen=(running,),
-        resources=ResourceModel({"gold": 9000}, {"gold": 20_000}, {"gold": 0}),
         calendar=make_calendar(sleep=[(NOW + 2 * HOUR, NOW + 3 * HOUR)]),
     )
     assignment = earliest_start(prob, task_of(prob, CANNON), NOW)
@@ -73,12 +73,7 @@ def test_earliest_start_waits_for_a_free_slot_and_the_end_of_the_sleep() -> None
     assert assignment.lane_slot == 0
 
 
-def test_earliest_start_is_infeasible_without_income_or_with_a_pending_prerequisite() -> None:
-    poor = problem(resources=ResourceModel({"gold": 1000}, {}, {}))
-    with pytest.raises(InfeasibleError) as caught:
-        earliest_start(poor, task_of(poor, CANNON), NOW)
-    assert caught.value.reason.code == "insufficient_funds"
-
+def test_earliest_start_is_infeasible_with_a_pending_prerequisite() -> None:
     chained = problem(
         tasks=(
             make_task("9000004:0:2", cost={"gold": 10}),
@@ -90,14 +85,14 @@ def test_earliest_start_is_infeasible_without_income_or_with_a_pending_prerequis
     assert caught.value.reason.code == "missing_prerequisite"
 
 
-def test_start_now_fixes_the_task_as_a_frozen_job_and_pays_it() -> None:
+def test_start_now_fixes_the_task_as_a_frozen_job() -> None:
     prob = problem()
     fixed, forced = apply_overlays(prob, pack(), [{"type": "start_now", "task_id": CANNON}])
     assert [t.id for t in forced] == [CANNON]
     assert CANNON not in {t.id for t in fixed.tasks}
     job = next(j for j in fixed.frozen if j.task_id == CANNON)
-    assert (job.start, job.end) == (NOW + 4 * HOUR, NOW + 5 * HOUR)
-    assert fixed.resources.initial["gold"] == 1000 - 5000
+    assert (job.start, job.end) == (NOW, NOW + HOUR)
+    assert fixed.resources == prob.resources
 
     plan = Plan((), "test", Proof("heuristic", 0.0))
     figured = figures(fixed, plan, pack(), {"kind": "heuristic"}, forced)

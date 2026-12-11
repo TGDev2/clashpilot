@@ -47,7 +47,7 @@ from clashpilot.api.errors import ApiError
 from clashpilot.api.routers.gamedata import ErrorBody
 from clashpilot.gamedata.pack import GamePack
 from clashpilot.ingest.official_api import WarDetectionError, fetch_wars
-from clashpilot.ingest.state import Resource, Village
+from clashpilot.ingest.state import Village
 from clashpilot.planning.compile import MissingInputError
 from clashpilot.planning.critical import (
     ChainStopped,
@@ -337,18 +337,11 @@ class PriorityChangedIn(_EventIn):
 
 
 class ItemUsedIn(_EventIn):
-    """`task_id`: the started job of a book, null for a potion or a rune."""
+    """`task_id`: the started job of a book, null for a potion."""
 
     type: Literal["item_used"]
     item: str
     task_id: str | None = None
-
-
-class ResourcesCorrectedIn(_EventIn):
-    """`resources`: whole units observed at `at`."""
-
-    type: Literal["resources_corrected"]
-    resources: dict[Resource, Annotated[int, Field(ge=0)]]
 
 
 class ScheduleChangedIn(_EventIn):
@@ -369,7 +362,6 @@ EventIn = Annotated[
     | TaskFinishedIn
     | PriorityChangedIn
     | ItemUsedIn
-    | ResourcesCorrectedIn
     | ScheduleChangedIn
     | GameDataUpdatedIn
     | SnapshotImportedIn,
@@ -775,7 +767,6 @@ def _event(payload: Any, now: int) -> Event:
         at=payload.at if payload.at is not None else now,
         task_id=getattr(payload, "task_id", None),
         item=getattr(payload, "item", None),
-        resources=getattr(payload, "resources", None),
         objective=getattr(payload, "objective", None),
         pack_id=getattr(payload, "pack_id", None),
     )

@@ -12,9 +12,7 @@ from clashpilot.ingest.state import ManualState, VillageSnapshot
 from clashpilot.planning.compile import (
     JobFact,
     JournalState,
-    Payment,
     RunningRef,
-    StockFact,
     compile_problem,
     running_jobs,
 )
@@ -85,10 +83,9 @@ def started(
     *,
     slot: int = 0,
     end: int | None = None,
-    cost: dict[str, int] | None = None,
     lane: str = "builder",
 ) -> JournalEntry:
-    payload = {"lane": lane, "lane_slot": slot, "end": end or at + 600, "cost": cost or {}}
+    payload = {"lane": lane, "lane_slot": slot, "end": end or at + 600}
     return JournalEntry(entry_id, "task_started", at, name, payload)
 
 
@@ -99,28 +96,22 @@ def item(entry_id: int, at: int, payload: dict[str, Any], task: str | None = Non
 # --------------------------------------------------------------------------- replay
 
 
-def test_a_start_after_the_export_is_a_journal_job_and_a_payment() -> None:
+def test_a_start_after_the_export_is_a_journal_job() -> None:
     state, known = replay(
-        [started(1, f"{CANNON}:0:3", NOW, slot=2, end=NOW + 1800, cost={"gold": 2000})],
-        [],
-        EXPORTED_AT,
+        [started(1, f"{CANNON}:0:3", NOW, slot=2, end=NOW + 1800)], [], EXPORTED_AT
     )
 
     assert known[f"{CANNON}:0:3"] == KnownJob(
         f"{CANNON}:0:3", "builder", NOW + 1800, NOW, 2, journal=True
     )
-    assert state.jobs == (JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 2),)
-    assert state.payments == (Payment(NOW, {"gold": 2000}),)
+    assert state == JournalState(jobs=(JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 2),))
 
 
-def test_a_start_before_the_export_moves_no_job_but_its_cost_was_paid() -> None:
-    state, known = replay(
-        [started(1, f"{CANNON}:0:3", EXPORTED_AT - 60, cost={"gold": 2000})], [], EXPORTED_AT
-    )
+def test_a_start_before_the_export_moves_no_job() -> None:
+    state, known = replay([started(1, f"{CANNON}:0:3", EXPORTED_AT - 60)], [], EXPORTED_AT)
 
     assert known == {}
-    assert state.jobs == ()
-    assert state.payments == (Payment(EXPORTED_AT - 60, {"gold": 2000}),)
+    assert state == JournalState()
 
 
 def test_a_potion_speeds_up_the_jobs_running_on_its_lane_only() -> None:
@@ -161,13 +152,21 @@ def test_a_book_or_a_finish_ends_a_running_job_at_its_date_never_later() -> None
     assert state.jobs == (JobFact("a:0:2", NOW + 10),)
 
 
-def test_runes_and_corrections_are_stock_observations() -> None:
-    rune = item(1, NOW, {"item": "rune_of_gold", "effect": "rune", "resource": "gold", "value": 9})
-    fix = JournalEntry(2, "resources_corrected", NOW + 5, None, {"resources": {"elixir": 7}})
+def test_rows_stored_by_an_older_version_replay_without_their_economy() -> None:
+    old_start = JournalEntry(
+        1,
+        "task_started",
+        NOW,
+        f"{CANNON}:0:3",
+        {"lane": "builder", "lane_slot": 1, "end": NOW + 1800, "cost": {"gold": 2000}},
+    )
+    rune = item(2, NOW, {"item": "rune_of_gold", "effect": "rune", "resource": "gold", "value": 9})
+    fix = JournalEntry(3, "resources_corrected", NOW + 5, None, {"resources": {"elixir": 7}})
 
-    state, _ = replay([fix, rune], [], EXPORTED_AT)
+    state, known = replay([fix, rune, old_start], [], EXPORTED_AT)
 
-    assert state.stock == (StockFact("gold", NOW, 9), StockFact("elixir", NOW + 5, 7))
+    assert state == JournalState(jobs=(JobFact(f"{CANNON}:0:3", NOW + 1800, NOW, 1),))
+    assert set(known) == {f"{CANNON}:0:3"}
 
 
 def test_the_objective_is_the_one_of_the_latest_priority() -> None:

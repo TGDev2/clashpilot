@@ -3,9 +3,10 @@
 Pure module: the caller reads the inputs and the latest plan; nothing is stored. The village is
 compiled as the latest plan was (`scenarios.compiled`), the engine plans it once without item (the
 reference, option `keep`), then once per option on a copy where the item acts as the `use_item`
-overlay of E18 (a book ends a job at once, a potion shortens the running jobs of its lane, a rune
-fills its storage) or where gems finish a running job. `score_delta` is the simulated score of the
-option's plan minus the reference's.
+overlay of E18 (a book ends a job at once, a potion shortens the running jobs of its lane) or
+where gems finish a running job. `score_delta` is the simulated score of the option's plan minus
+the reference's. A gem option gives its price in gems and is never refused for lack of them: the
+plan reads no resource (T06, T07).
 
 Every value comes from `pack.rules` (SPEC 5): an item or a gem cost without its rule answers
 `unsupported` with a reason and runs no engine. The ranking is indicative: it never claims more
@@ -23,9 +24,7 @@ from clashpilot.gamedata.rules import (
     BookRule,
     GemFinishRule,
     PotionRule,
-    RuneRule,
     gem_finish_rule,
-    helper_upgrade_rule,
     item_rule,
 )
 from clashpilot.planning.explain import reliability
@@ -49,7 +48,6 @@ UNAVAILABLE = "unavailable"
 KEEP = "keep"
 USE = "use"
 GEM_FINISH = "gem_finish"
-HELPERS_SECTION = "helpers"
 
 # Planned tasks a book is tried on when no candidate is given, besides the running jobs.
 MAX_PLANNED_BOOK_TARGETS = 3
@@ -64,18 +62,8 @@ MESSAGES = {
         "Le pack actif n'a pas de règle sourcée de coût en gemmes : terminer une amélioration "
         "n'est pas comparé."
     ),
-    "unsupported_helper_upgrade": (
-        "Le pack actif n'a pas de règle sourcée d'amélioration des assistants : non comparé."
-    ),
     "option_skipped": "Option écartée pour {task} : {detail}",
-    "not_enough_gems": (
-        "Option écartée pour {task} : {detail} gemmes nécessaires, stock saisi {stock}."
-    ),
     "job_shortened": "{task} finit {minutes} min plus tôt.",
-    "resource_filled": "Le stock de {resource} passe de {before} à {after} (plafond).",
-    "helper_effect_unknown": (
-        "L'effet de l'assistant n'est pas décrit par le pack : seul le coût est connu."
-    ),
 }
 
 
@@ -189,7 +177,6 @@ def _option(
     task_id: str | None,
     at: int,
     extra: Mapping[str, Any] | None = None,
-    consequences: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any] | None:
     """The option planned by the engine on `problem`, or None when its plan breaks a rule."""
     plan = engine(context.engine_name).solve(problem, reference.objective, context.config)
@@ -209,7 +196,7 @@ def _option(
         "at": at,
         "score_delta": score(sim, reference.objective, problem) - reference.score,
         "finish_delta_s": finish_delta,
-        "consequences": [*_shortened(reference, problem, plan, labels), *consequences],
+        "consequences": _shortened(reference, problem, plan, labels),
         "reliability": reference.reliability,
         **(extra or {}),
     }
@@ -291,7 +278,7 @@ def _book_targets(
 def _item_overlays(
     context: Context,
     reference: Reference,
-    rule: BookRule | PotionRule | RuneRule,
+    rule: BookRule | PotionRule,
     candidates: Sequence[str] | None,
 ) -> list[dict[str, Any]]:
     now = reference.problem.now
@@ -331,41 +318,15 @@ def compare_item(context: Context, item: str, candidates: Sequence[str] | None) 
             detail = error.reason.message
             reasons.append(_reason("option_skipped", task=target or item, detail=detail))
             continue
-        filled: list[dict[str, Any]] = []
-        if isinstance(rule, RuneRule):
-            filled = _filled(reference.problem, problem, rule.resource)
         found = _option(
-            context,
-            reference,
-            problem,
-            kind=USE,
-            task_id=target,
-            at=int(overlay["at"]),
-            consequences=filled,
+            context, reference, problem, kind=USE, task_id=target, at=int(overlay["at"])
         )
         if found is not None:
             options.append(found)
     return _ranked(context, reference, options, reasons)
 
 
-def _filled(before: Problem, after: Problem, resource: str) -> list[dict[str, Any]]:
-    old = before.resources.initial.get(resource, 0)
-    new = after.resources.initial.get(resource, 0)
-    if new == old:
-        return []
-    text = message("resource_filled", resource=resource, before=old, after=new)
-    return [
-        {
-            "code": "resource_filled",
-            "message": text,
-            "resource": resource,
-            "before": old,
-            "after": new,
-        }
-    ]
-
-
-# --------------------------------------------------------------------------- gems and helpers
+# --------------------------------------------------------------------------- gems
 
 
 def gems_for(rule: GemFinishRule, left: int) -> int | None:
@@ -376,37 +337,28 @@ def gems_for(rule: GemFinishRule, left: int) -> int | None:
     return None
 
 
-def _finished(problem: Problem, job: FrozenJob, gems: int) -> Problem:
-    """`job` ends at `now`; the gems are paid now when their stock is modelled."""
+def _finished(problem: Problem, job: FrozenJob) -> Problem:
+    """`job` ends at `now`."""
     frozen = tuple(replace(j, end=problem.now) if j is job else j for j in problem.frozen)
-    initial = dict(problem.resources.initial)
-    if "gems" in initial:
-        initial["gems"] -= gems
-    return replace(problem, frozen=frozen, resources=replace(problem.resources, initial=initial))
+    return replace(problem, frozen=frozen)
 
 
 def _gem_options(
     context: Context, rule: GemFinishRule, candidates: Sequence[str] | None
-) -> tuple[Reference, list[dict[str, Any]], list[dict[str, str]]]:
+) -> tuple[Reference, list[dict[str, Any]]]:
     reference = _reference(context)
     problem = reference.problem
-    typed = context.inputs.manual.resources.get("gems")
-    stock = None if typed is None else typed.value
     options: list[dict[str, Any]] = []
-    reasons: list[dict[str, str]] = []
     for job in _running(problem):
         if candidates is not None and job.task_id not in candidates:
             continue
         gems = gems_for(rule, job.end - problem.now)
         if gems is None:
             continue
-        if stock is not None and gems > stock:
-            reasons.append(_reason("not_enough_gems", task=job.task_id, detail=gems, stock=stock))
-            continue
         found = _option(
             context,
             reference,
-            _finished(problem, job, gems),
+            _finished(problem, job),
             kind=GEM_FINISH,
             task_id=job.task_id,
             at=problem.now,
@@ -414,47 +366,13 @@ def _gem_options(
         )
         if found is not None:
             options.append(found)
-    return reference, options, reasons
-
-
-def _helpers(context: Context) -> dict[str, Any]:
-    """One upgrade per helper of the export, from its imported level, priced by the pack."""
-    rule = helper_upgrade_rule(context.inputs.pack)
-    if rule is None:
-        return {
-            "status": UNSUPPORTED,
-            "reasons": [_reason("unsupported_helper_upgrade")],
-            "options": [],
-        }
-    found = _reliability(context)
-    costs = {level.level: dict(level.cost) for level in rule.levels}
-    options = []
-    for entry in context.inputs.snapshot.items:
-        if entry.section != HELPERS_SECTION or entry.level is None:
-            continue
-        cost = costs.get(entry.level + 1)
-        if cost is None:
-            continue
-        options.append(
-            {
-                "data_id": entry.data_id,
-                "from_level": entry.level,
-                "to_level": entry.level + 1,
-                "cost": cost,
-                "score_delta": None,
-                "consequences": [_reason("helper_effect_unknown")],
-                "reliability": found,
-            }
-        )
-    return {"status": OK, "reasons": [], "options": options}
+    return reference, options
 
 
 def compare_gems(context: Context, candidates: Sequence[str] | None) -> dict[str, Any]:
-    """Keeping the gems against finishing each running job, then the helpers' upgrades."""
+    """Keeping the gems against finishing each running job with them."""
     rule = gem_finish_rule(context.inputs.pack)
     if rule is None:
-        answer = _answer(context, UNSUPPORTED, [_reason("unsupported_gem_finish")])
-    else:
-        reference, options, reasons = _gem_options(context, rule, candidates)
-        answer = _ranked(context, reference, options, reasons)
-    return {**answer, "helpers": _helpers(context)}
+        return _answer(context, UNSUPPORTED, [_reason("unsupported_gem_finish")])
+    reference, options = _gem_options(context, rule, candidates)
+    return _ranked(context, reference, options, [])

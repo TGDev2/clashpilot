@@ -181,7 +181,6 @@ class FiguresOut(BaseModel):
 
     goal_finish: int | None = None
     finished_count: int | None = None
-    remaining_cost: dict[str, int] | None = None
     value_gained: float | None = None
     hero_unavailable_s: int | None = None
     logins: Annotated[int | None, SkipJsonSchema()] = None

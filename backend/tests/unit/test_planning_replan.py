@@ -175,8 +175,8 @@ def test_an_unknown_weight_is_refused() -> None:
     refused(Event("priority_changed", NOW, objective={"speed": 1.0}), 422, "invalid_event")
 
 
-def test_a_rune_needs_a_storage_of_its_resource() -> None:
-    refused(Event("item_used", NOW, item="rune_of_gold"), 422, "item_not_applicable")
+def test_a_rune_is_no_longer_a_supported_item() -> None:
+    refused(Event("item_used", NOW, item="rune_of_gold"), 422, "unsupported_item")
 
 
 def test_a_task_cannot_start_before_its_prerequisites() -> None:
@@ -189,7 +189,7 @@ def test_a_start_needs_a_free_slot() -> None:
         "task_started",
         NOW,
         TOWN_HALL_TO_3,
-        {"lane": "builder", "lane_slot": 0, "end": NOW + HOUR, "cost": {"gold": 5000}},
+        {"lane": "builder", "lane_slot": 0, "end": NOW + HOUR},
     )
     refused(
         Event("task_started", NOW, task_id=CANNON_TO_3),

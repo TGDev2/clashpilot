@@ -162,7 +162,7 @@ def test_start_at_fixes_the_task_at_the_first_accepted_start_from_its_instant() 
         assert forced == (hall,)
         job = next(job for job in fixed.frozen if job.task_id == TOWN_HALL)
         assert (job.start, job.end) == (start, start + hall.duration_s)
-        assert fixed.resources.initial["gold"] == problem.resources.initial["gold"] - 100
+        assert fixed.resources == problem.resources  # nothing is paid (T07)
 
 
 @pytest.mark.parametrize(
