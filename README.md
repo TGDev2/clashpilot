@@ -156,9 +156,9 @@ recommande aucune option, et rien n'est enregistré.
 
 **Les limites.**
 
-- La date d'une chaîne est calculée sans la capacité des files : elle suppose un ouvrier libre à
-  chaque étape. La capacité n'intervient que dans la borne de travail de chaque file : la date
-  réelle peut être plus tardive.
+- La date d'une chaîne est calculée sans la capacité des files ni les ressources (que vous réunissez
+  vous-même) : elle suppose un ouvrier libre à chaque étape. La capacité n'intervient que dans la
+  borne de travail de chaque file : la date réelle peut être plus tardive.
 - La marge est calculée sans les horaires de jeu.
 - Toutes ces dates sont des estimations, qui changent avec votre export, votre saisie manuelle et
   vos horaires. La comparaison de la page `/hdv` repose sur des plans simulés, établis sur le dernier
