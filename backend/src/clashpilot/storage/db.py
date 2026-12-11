@@ -4,10 +4,17 @@ Migration files live in `migrations/*.sql`. The runner applies every file whose 
 from `schema_migrations`, whatever its number, so files delivered out of order by parallel
 tasks are never skipped. Files must not contain transaction control: each one runs in its own
 transaction together with its `schema_migrations` row.
+
+A file whose first line is `-- destructive` rewrites or drops stored data (SPEC 4.4, ADR-T5).
+Before anything pending is applied to a database that already carries a migration, the database is
+copied once, by `sqlite3.Connection.backup`, to `clashpilot.before-<name of the first destructive
+pending file, without .sql>.db` next to it. An existing copy is never overwritten; a new or
+in-memory database gets none.
 """
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -16,6 +23,8 @@ from pathlib import Path
 
 DB_FILENAME = "clashpilot.db"
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+
+DESTRUCTIVE_MARK = "-- destructive"
 
 _MIGRATION_LOCK = threading.Lock()
 
@@ -39,10 +48,16 @@ def migrate(connection: sqlite3.Connection, migrations_dir: Path = MIGRATIONS_DI
         )
         connection.commit()
         done = {row[0] for row in connection.execute("SELECT name FROM schema_migrations")}
+        pending = [
+            path
+            for path in sorted(migrations_dir.glob("*.sql"), key=lambda p: p.name)
+            if path.name not in done
+        ]
+        destructive = next((path for path in pending if is_destructive(path)), None)
+        if done and destructive is not None:
+            backup_before(connection, destructive)
         applied: list[str] = []
-        for path in sorted(migrations_dir.glob("*.sql"), key=lambda p: p.name):
-            if path.name in done:
-                continue
+        for path in pending:
             name = path.name.replace("'", "''")
             script = (
                 f"BEGIN;\n{path.read_text(encoding='utf-8')}\n;"
@@ -55,6 +70,38 @@ def migrate(connection: sqlite3.Connection, migrations_dir: Path = MIGRATIONS_DI
                 raise
             applied.append(path.name)
         return applied
+
+
+def is_destructive(path: Path) -> bool:
+    """True when the first line of the migration file is `-- destructive` (any line ending)."""
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        first = handle.readline()
+    return first.strip() == DESTRUCTIVE_MARK
+
+
+def backup_path(database: Path, migration: Path) -> Path:
+    return database.parent / f"clashpilot.before-{migration.stem}.db"
+
+
+def backup_before(connection: sqlite3.Connection, migration: Path) -> Path | None:
+    """Copy the database of `connection` before `migration`; return the copy, None when the
+    database lives in memory. An existing copy is left as it is."""
+    main = next(
+        (row[2] for row in connection.execute("PRAGMA database_list") if row[1] == "main"), ""
+    )
+    if not main:
+        return None
+    target = backup_path(Path(main), migration)
+    if target.exists():
+        return target
+    partial = target.with_name(target.name + ".partial")
+    destination = sqlite3.connect(partial)
+    try:
+        connection.backup(destination)
+    finally:
+        destination.close()
+    os.replace(partial, target)
+    return target
 
 
 @contextmanager
