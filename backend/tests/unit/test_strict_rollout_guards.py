@@ -1,8 +1,8 @@
 """Guards of the C03 fix (no avoidable idle builder in strict mode), on the probe's instances.
 
 The fix makes strict plans start a ready task instead of leaving a builder idle (the gap measure
-of `audit_c03_test.py`, at most 900 s), and changes nothing else. Each test below checks that the
-fix is there on the strict instance, then the guarantee that must hold with it:
+of `test_strict_avoidable_idle_gap.py`, at most 900 s), and changes nothing else. Each test below
+checks that the fix is there on the strict instance, then the guarantee that must hold with it:
 - the strict rollout plan stays valid for `simulate` and never records more evaluations than
   `PlannerConfig.max_rollouts`;
 - the same instances in progress mode give today's plans (digests taken before the fix);
@@ -55,7 +55,7 @@ def _problem(seed: int, mode: str) -> Problem:
 
 def _worst_gap(problem: Problem, plan: Plan) -> int:
     """Longest wait of a free builder while the player can act and a later task of that builder
-    is ready and would end awake (the measure of `audit_c03_test.py`)."""
+    is ready and would end awake (the measure of `test_strict_avoidable_idle_gap.py`)."""
     done = {a.task_id: a.end for a in plan.assignments}
     tasks = {task.id: task for task in problem.tasks}
     calendar = problem.calendar

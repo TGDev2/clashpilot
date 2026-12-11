@@ -1,6 +1,6 @@
 """C11: plan writes check again, in their own transaction, what the computation read.
 
-Complements `audit_c11_test.py` (same village, same requests). Guarantees covered here:
+Complements `test_concurrent_plan_writes.py` (same village, same requests). Guarantees covered here:
 
 - two concurrent `task_started` events on the same plan, both past the latest plan check: one
   answers 200, the other 409 `plan_outdated`; one journal entry and one more plan row;

@@ -9,7 +9,7 @@ Projet non officiel, sans lien avec Supercell.
 
 ## Prérequis
 
-- Node.js 24 ou plus récent
+- Node.js 22.14 (version vérifiée ; la migration vers Node 24 est un travail séparé, non fait)
 - Python 3.13 (sous Windows : le lanceur `py -3.13`)
 
 ## Installation

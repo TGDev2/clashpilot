@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 _SOURCE = Path(__file__).with_name("test_war_windows_acceptance.py")
-_spec = importlib.util.spec_from_file_location("audit_c04_fixture", _SOURCE)
+_spec = importlib.util.spec_from_file_location("running_boost_fixture", _SOURCE)
 assert _spec is not None and _spec.loader is not None
 fx = importlib.util.module_from_spec(_spec)
-sys.modules["audit_c04_fixture"] = fx
+sys.modules["running_boost_fixture"] = fx
 _spec.loader.exec_module(fx)
 
 

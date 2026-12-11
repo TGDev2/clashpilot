@@ -91,7 +91,9 @@ def _setup(tmp_path: Path) -> tuple[TestClient, int]:
     return client, plan_id
 
 
-def test_two_concurrent_task_started_are_not_both_recorded(tmp_path: Path, monkeypatch: Any) -> None:
+def test_two_concurrent_task_started_are_not_both_recorded(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     client, plan_id = _setup(tmp_path)
 
     real_replan = plans_router.replan
@@ -120,10 +122,14 @@ def test_two_concurrent_task_started_are_not_both_recorded(tmp_path: Path, monke
 
     journal = client.get(f"/api/villages/{VILLAGE}/journal").json()
     started = [row for row in journal if row["type"] == "task_started"]
-    assert len(started) == 1, f"AUDIT-C11 duplicate start: statuses={statuses} journal={len(started)}"
+    assert len(started) == 1, (
+        f"AUDIT-C11 duplicate start: statuses={statuses} journal={len(started)}"
+    )
 
 
-def test_plan_computed_before_an_event_does_not_become_the_latest_after_it(tmp_path: Path, monkeypatch: Any) -> None:
+def test_plan_computed_before_an_event_does_not_become_the_latest_after_it(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     client, plan_id = _setup(tmp_path)
 
     real_create = plans_router.create_plan
