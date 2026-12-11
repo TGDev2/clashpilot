@@ -3350,7 +3350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Code missing_input or no_active_pack. */
+            /** @description Code missing_input, no_active_pack or plan_outdated (the journal changed during three computations). */
             409: {
                 headers: {
                     [name: string]: unknown;
