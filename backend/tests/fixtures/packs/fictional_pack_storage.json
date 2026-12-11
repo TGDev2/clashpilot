@@ -1,0 +1,344 @@
+{
+  "schema_version": 1,
+  "pack_id": "fictional-storage-pack",
+  "game_version": "test-0",
+  "as_of": "2026-01-01",
+  "fictional": true,
+  "sources": [
+    {
+      "id": "s1",
+      "label": "Source fictive",
+      "retrieved_at": "2026-01-01"
+    }
+  ],
+  "items": [
+    {
+      "data_id": 9120001,
+      "name": "Hotel fictif",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "town_hall",
+      "tags": [
+        "town_hall"
+      ],
+      "max_count_by_th": {
+        "1": 1
+      }
+    },
+    {
+      "data_id": 9120002,
+      "name": "Hutte fictive",
+      "kind": "building",
+      "village": "home",
+      "lane": "none",
+      "category": "builder_hut",
+      "tags": [
+        "builder_hut"
+      ],
+      "max_count_by_th": {
+        "1": 2
+      }
+    },
+    {
+      "data_id": 9120004,
+      "name": "Canon fictif",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "defense",
+      "tags": [],
+      "max_count_by_th": {
+        "1": 1
+      }
+    },
+    {
+      "data_id": 9120005,
+      "name": "Grenier fictif",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "resource_storage",
+      "tags": [
+        "storage"
+      ],
+      "max_count_by_th": {
+        "1": 1
+      }
+    },
+    {
+      "data_id": 9120006,
+      "name": "Mortier fictif",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "defense",
+      "tags": [],
+      "max_count_by_th": {
+        "1": 1
+      }
+    },
+    {
+      "data_id": 9120007,
+      "name": "Tour noire fictive",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "defense",
+      "tags": [],
+      "max_count_by_th": {
+        "1": 1
+      }
+    },
+    {
+      "data_id": 9120008,
+      "name": "Arc fictif",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "defense",
+      "tags": [],
+      "max_count_by_th": {
+        "1": 1
+      }
+    },
+    {
+      "data_id": 9120009,
+      "name": "Piege fictif",
+      "kind": "building",
+      "village": "home",
+      "lane": "builder",
+      "category": "defense",
+      "tags": [],
+      "max_count_by_th": {
+        "1": 1
+      }
+    }
+  ],
+  "levels": [
+    {
+      "data_id": 9120001,
+      "level": 1,
+      "duration_s": 60,
+      "cost": {
+        "gold": 100
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120001,
+      "level": 2,
+      "duration_s": 600,
+      "cost": {
+        "gold": 1000
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120001,
+      "level": 3,
+      "duration_s": 3600,
+      "cost": {
+        "gold": 2500
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120002,
+      "level": 1,
+      "duration_s": 30,
+      "cost": {},
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120004,
+      "level": 1,
+      "duration_s": 30,
+      "cost": {
+        "gold": 50
+      },
+      "requires": [
+        {
+          "data_id": 9120001,
+          "level": 1
+        }
+      ],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120004,
+      "level": 2,
+      "duration_s": 300,
+      "cost": {
+        "gold": 400
+      },
+      "requires": [
+        {
+          "data_id": 9120001,
+          "level": 1
+        }
+      ],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120004,
+      "level": 3,
+      "duration_s": 3600,
+      "cost": {
+        "gold": 5000
+      },
+      "requires": [
+        {
+          "data_id": 9120001,
+          "level": 2
+        }
+      ],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120005,
+      "level": 1,
+      "duration_s": 60,
+      "cost": {
+        "gold": 150
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120005,
+      "level": 2,
+      "duration_s": 7200,
+      "cost": {
+        "gold": 900
+      },
+      "requires": [
+        {
+          "data_id": 9120001,
+          "level": 2
+        }
+      ],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120006,
+      "level": 1,
+      "duration_s": 30,
+      "cost": {
+        "gold": 50
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120006,
+      "level": 2,
+      "duration_s": 1800,
+      "cost": {
+        "gold": 2500
+      },
+      "requires": [
+        {
+          "data_id": 9120001,
+          "level": 1
+        }
+      ],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120007,
+      "level": 1,
+      "duration_s": 30,
+      "cost": {
+        "dark_elixir": 10
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120007,
+      "level": 2,
+      "duration_s": 900,
+      "cost": {
+        "dark_elixir": 50000
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120008,
+      "level": 1,
+      "duration_s": 30,
+      "cost": {
+        "gold": 50
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120008,
+      "level": 2,
+      "duration_s": 1200,
+      "cost": {
+        "gold": 20000
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120008,
+      "level": 3,
+      "duration_s": 1200,
+      "cost": {
+        "gold": 100
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120009,
+      "level": 1,
+      "duration_s": 30,
+      "cost": {
+        "gold": 50
+      },
+      "requires": [],
+      "source": "s1"
+    },
+    {
+      "data_id": 9120009,
+      "level": 2,
+      "duration_s": 600,
+      "cost": {
+        "gold": 100
+      },
+      "requires": [
+        {
+          "data_id": 9120008,
+          "level": 2
+        }
+      ],
+      "source": "s1"
+    }
+  ],
+  "storage": [
+    {
+      "data_id": 9120005,
+      "level": 1,
+      "resource": "gold",
+      "capacity": 3000,
+      "source": "s1"
+    },
+    {
+      "data_id": 9120005,
+      "level": 2,
+      "resource": "gold",
+      "capacity": 9000,
+      "source": "s1"
+    }
+  ]
+}
