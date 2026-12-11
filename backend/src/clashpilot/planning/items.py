@@ -137,17 +137,12 @@ def _reference(context: Context) -> Reference:
     objective = objective_of(inputs.journal) or weights
     plan = engine(context.engine_name).solve(problem, objective, context.config)
     value = score(simulate(problem, plan), objective, problem)
-    return Reference(problem, objective, plan, value, _reliability(context, problem))
+    return Reference(problem, objective, plan, value, _reliability(context))
 
 
-def _reliability(context: Context, problem: Problem) -> dict[str, Any]:
-    """`{level, factors}` from the pack and the resources the compiled tasks consume."""
-    inputs = context.inputs
-    consumed = {name for task in problem.tasks for name, amount in task.cost.items() if amount}
-    resources = {
-        name: (typed.status, typed.as_of) for name, typed in inputs.manual.resources.items()
-    }
-    return reliability(consumed, resources, fictional=inputs.pack.data.fictional, now=problem.now)
+def _reliability(context: Context) -> dict[str, Any]:
+    """`{level, factors}` from the pack."""
+    return reliability(fictional=context.inputs.pack.data.fictional)
 
 
 def _real(problem: Problem) -> list[FrozenJob]:
@@ -431,9 +426,7 @@ def _helpers(context: Context) -> dict[str, Any]:
             "reasons": [_reason("unsupported_helper_upgrade")],
             "options": [],
         }
-    inputs = context.inputs
-    problem, _ = compiled(inputs, context.params, context.body, context.same_snapshot)
-    found = _reliability(context, problem)
+    found = _reliability(context)
     costs = {level.level: dict(level.cost) for level in rule.levels}
     options = []
     for entry in context.inputs.snapshot.items:

@@ -206,7 +206,8 @@ def _reserve(problem: Problem, count: int, until: int) -> Problem:
 
 
 def _funded_at(problem: Problem, task: Task, after: int) -> int | None:
-    """The first instant the stock covers the task's cost if nothing else spends, or None."""
+    """The first instant the stock covers the task's cost if nothing else spends, or None; a
+    resource farmed on demand only has to fit its cap."""
     model = problem.resources
     funded = after
     for name, amount in effective_cost(problem, task, after).items():
@@ -215,6 +216,8 @@ def _funded_at(problem: Problem, task: Task, after: int) -> int | None:
         cap = model.cap.get(name)
         if cap is not None and amount > cap:
             return None
+        if name in model.on_demand:
+            continue  # farmed by the player when it is paid, as `simulate` reads it
         initial = model.initial.get(name, 0)
         if initial >= amount:
             continue
@@ -478,9 +481,7 @@ def compiled(
     """The problem and objective of the stored plan `body`, as it was computed."""
     now = int(body["now"])
     carried = carried_jobs(body) if same_snapshot else {}
-    compiled, _ = compile_inputs(
-        inputs, now, params.horizon_days, carried, base=params.base, farm_mode=params.farm_mode
-    )
+    compiled, _ = compile_inputs(inputs, now, params.horizon_days, carried, base=params.base)
     problem, weights = with_strategy(compiled, params)
     return problem, weights
 

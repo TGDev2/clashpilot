@@ -22,8 +22,10 @@ task id: a job of the journal starts on an instance at the level before it, a fa
 the export changes its end (and keeps the start and slot an earlier plan gave it), and a job ended
 by `now` leaves its instance at `to_level`. The storage cap stays the one of the export, as the
 first plan saw it: the simulator holds caps fixed, and the next import brings the new storage.
-Stock observations (manual input, corrections, runes) take the latest one; the journal payments
-after it are taken off as they happen, the income accruing in between up to the cap.
+
+The plan reads no resource (T06, ADR-T1): no stock, income nor payment is read, and no resource is
+a mandatory input. Until the engine ledger goes (T08) every resource of the village is given to the
+problem as farmed on demand, which constrains nothing but the storage cap of one instant.
 """
 
 from __future__ import annotations
@@ -42,7 +44,6 @@ from clashpilot.ingest.state import (
 )
 from clashpilot.planning.model import (
     ExcludedTask,
-    FarmMode,
     FrozenJob,
     Modifier,
     Policy,
@@ -376,13 +377,8 @@ def _lane_owners(pack: GamePack, town_hall_id: int | None, base: Village) -> dic
     return owners
 
 
-def _caps(
-    pack: GamePack,
-    owned: Mapping[int, list[_Instance]],
-    manual: ManualState,
-    resources: frozenset[str],
-) -> dict[str, int]:
-    """Storage of the finished levels of the village, unless `storage_override` gives it."""
+def _caps(pack: GamePack, owned: Mapping[int, list[_Instance]]) -> dict[str, int]:
+    """Storage of the finished levels of the village."""
     capacity: dict[tuple[int, int], list[tuple[str, int]]] = defaultdict(list)
     for entry in pack.data.storage:
         capacity[(entry.data_id, entry.level)].append((entry.resource, entry.capacity))
@@ -391,9 +387,6 @@ def _caps(
         for instance in instances:
             for resource, amount in capacity.get((data_id, instance.level), []):
                 caps[resource] += amount
-    for resource, amount in manual.storage_override.items():
-        if resource in resources:
-            caps[resource] = amount
     return dict(caps)
 
 
@@ -600,63 +593,6 @@ def _frozen_jobs(
     return sorted(frozen, key=lambda job: (job.lane, job.lane_slot))
 
 
-# --------------------------------------------------------------------------- resources (rule 7)
-
-
-def _observations(
-    manual: ManualState, journal: JournalState, resources: frozenset[str]
-) -> dict[str, tuple[int, int]]:
-    """The latest `(as_of, value)` of each resource of the village; the journal wins a tie."""
-    seen: dict[str, tuple[int, int]] = {
-        name: (typed.as_of, typed.value)
-        for name, typed in manual.resources.items()
-        if name in resources
-    }
-    for fact in sorted(journal.stock, key=lambda f: f.at):
-        if fact.resource not in resources:
-            continue
-        if fact.resource not in seen or fact.at >= seen[fact.resource][0]:
-            seen[fact.resource] = (fact.at, fact.value)
-    return seen
-
-
-def _resources(
-    manual: ManualState,
-    caps: Mapping[str, int],
-    consumed: set[str],
-    now: int,
-    journal: JournalState,
-    resources: frozenset[str],
-) -> ResourceModel:
-    observed = _observations(manual, journal, resources)
-    rated = {name for name in manual.farm_rate if name in resources}
-    income = {
-        name: manual.farm_rate[name].expected if name in manual.farm_rate else 0
-        for name in sorted(consumed | set(observed) | rated)
-    }
-    payments = sorted(journal.payments, key=lambda p: p.at)
-    initial: dict[str, int] = {}
-    for name, (as_of, value) in observed.items():
-        # In units x 3600: the income of one second is exactly `income_per_hour`.
-        rate = income[name]
-        limit = caps[name] * HOUR_S if name in caps else None
-        level, clock = value * HOUR_S, as_of
-        for payment in payments:
-            amount = payment.cost.get(name, 0)
-            if amount <= 0 or not as_of < payment.at <= now:
-                continue
-            level = max(0, _accrue(level, rate, payment.at - clock, limit) - amount * HOUR_S)
-            clock = payment.at
-        initial[name] = _accrue(level, rate, now - clock, limit) // HOUR_S
-    return ResourceModel(initial=initial, cap=dict(caps), income_per_hour=income)
-
-
-def _accrue(level: int, rate: int, seconds: int, limit: int | None) -> int:
-    """`level` (units x 3600) after `seconds` of income, what goes over `limit` being lost."""
-    gained = level + rate * max(0, seconds)
-    return min(gained, limit) if limit is not None else gained
-
-
 # --------------------------------------------------------------------------- builders (rule 8)
 
 
@@ -695,19 +631,17 @@ def compile_problem(
     max_tasks: int = 400,
     journal: JournalState | None = None,
     base: Village = HOME,
-    farm_mode: FarmMode = "tracked",
 ) -> Problem:
     """The problem of planning the village `base` of `snapshot` from `now` for `horizon_days`
     days.
 
-    `journal` is what happened since the export (E11): started jobs, stock observations and
-    payments, already replayed. Under `farm_mode="on_demand"` (ADR-F1, E34) every resource of
-    the village is farmed on demand: no stock nor income is read or required, the caps stay.
+    `journal` is what happened since the export (E11), already replayed: only its jobs are read.
+    No resource is read nor required; the caps of the export stay.
     """
     journal = journal if journal is not None else JournalState()
     resources = RESOURCES_OF[base]
     exported = _owned_instances(snapshot, pack, now, base)
-    caps = _caps(pack, exported, manual, resources)
+    caps = _caps(pack, exported)
     owned, left = _apply_jobs(exported, journal.jobs, now, base)
     town_hall = next(
         (i for i in pack.data.items if TOWN_HALL_TAG in i.tags and i.village == base), None
@@ -755,13 +689,9 @@ def compile_problem(
     frozen = _frozen_jobs(pack, instances, snapshot, lanes, now)
     tasks, excluded = _select(candidates, {job.task_id for job in frozen}, max_tasks)
 
-    # Rules 7 and 8: resources and mandatory inputs.
+    # Rule 8: mandatory inputs, the schedule and the builders only.
     consumed = {name for task in tasks for name, amount in task.cost.items() if amount > 0}
-    known: set[str] = {name for name in manual.resources if name in resources}
-    known |= {fact.resource for fact in journal.stock if fact.resource in resources}
-    if farm_mode == "on_demand":
-        known |= consumed
-    missing = sorted(name for name in consumed if name not in known)
+    missing: list[str] = []
     if schedule_profile is None:
         missing.append("schedule_profile")
     if builders is None:
@@ -777,9 +707,7 @@ def compile_problem(
         lanes=lanes,
         tasks=tuple(tasks),
         frozen=tuple(frozen),
-        resources=_resources(manual, caps, consumed, now, journal, resources)
-        if farm_mode == "tracked"
-        else ResourceModel(
+        resources=ResourceModel(
             initial={},
             cap=dict(caps),
             income_per_hour={},

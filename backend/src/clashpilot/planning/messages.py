@@ -9,16 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-RESOURCE_LABELS = {
-    "gold": "or",
-    "elixir": "élixir",
-    "dark_elixir": "élixir noir",
-    "gems": "gemmes",
-    "shiny_ore": "minerai brillant",
-    "glowy_ore": "minerai luisant",
-    "starry_ore": "minerai étoilé",
-}
-
 TEMPLATES = {
     # why.reasons
     "no_trace": "Le moteur n'a pas détaillé ce choix : aucune comparaison n'est disponible.",
@@ -33,12 +23,8 @@ TEMPLATES = {
     "ends_in_preferred": "Se termine dans un créneau préféré.",
     # drawbacks
     "ends_in_sleep": "Se termine pendant le sommeil : la voie reste libre jusqu'au réveil.",
-    "spends": "Coûte {amount} {label}.",
     # reliability factors
     "fictional_pack": "Les données de jeu sont fictives : les durées et coûts sont indicatifs.",
-    "estimated_resource": "Le stock de {label} est estimé, pas confirmé.",
-    "stale_resource": "Le stock de {label} a été saisi il y a plus de 7 jours.",
-    "aging_resource": "Le stock de {label} a été saisi il y a 7 jours.",
     # consequences of a replanning
     "event_recorded": "Événement pris en compte : {label}.",
     "plan_kept": "Le plan précédent reste valable : il est conservé tel quel.",
@@ -69,10 +55,6 @@ WAIT_NAME = "Attendre"
 def entry(code: str, value: Any = None, **fields: Any) -> dict[str, Any]:
     """`{code, message, value}`: the message is the template of `code` filled with the values."""
     return {"code": code, "message": TEMPLATES[code].format(value=value, **fields), "value": value}
-
-
-def resource_label(name: str) -> str:
-    return RESOURCE_LABELS.get(name, name)
 
 
 def duration_label(seconds: int) -> str:

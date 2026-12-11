@@ -145,9 +145,7 @@ def replan(
     config = planner_config(overrides, params.profile)
     carried = carried_jobs(previous.body) if previous.same_snapshot else {}
 
-    before, known = compile_inputs(
-        inputs, now, params.horizon_days, carried, base=params.base, farm_mode=params.farm_mode
-    )
+    before, known = compile_inputs(inputs, now, params.horizon_days, carried, base=params.base)
     base = default_objective(params)
     payload = _checked(event, before, known, inputs, previous, base)
     recorded = JournalEntry(
@@ -164,7 +162,6 @@ def replan(
         params.horizon_days,
         carried,
         base=params.base,
-        farm_mode=params.farm_mode,
     )
     problem, _ = with_strategy(compiled, params)
     objective = objective_of(after_inputs.journal) or base

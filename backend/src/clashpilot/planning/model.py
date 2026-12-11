@@ -15,7 +15,6 @@ from clashpilot.schedule.expand import AvailabilityCalendar
 Resource = Literal["gold", "elixir", "dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore"]
 PolicyMode = Literal["strict", "tolerance", "progress", "min_logins"]
 ProofKind = Literal["heuristic", "feasible", "optimal_window"]
-FarmMode = Literal["tracked", "on_demand"]
 
 # Score of a candidate that breaks a rule: below any reachable score.
 INVALID_SCORE = -1e18

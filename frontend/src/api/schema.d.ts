@@ -382,11 +382,9 @@ export interface paths {
          *
          *     `next_login_at` is the earliest planned start not before now; every planned assignment
          *     starting then is a `start` action. If it is later than now, a `wait` action comes first.
-         *     `critical_alerts` names the critical chains and lanes standing idle now. An on-demand plan
-         *     (E34) gives each start its stored effective cost and `farm_targets`; a tracked one null.
-         *     The overdue starts (E37: planned since the plan's now, before now, not marked as launched in
-         *     the journal, ended less than a day ago) come first as `overdue` actions, and their costs
-         *     count in `farm_targets`.
+         *     `critical_alerts` names the critical chains and lanes standing idle now. The overdue starts
+         *     (E37: planned since the plan's now, before now, not marked as launched in the journal, ended
+         *     less than a day ago) come first as `overdue` actions.
          */
         get: operations["get_recommendations_api_villages__village_id__recommendations_now_get"];
         put?: never;
@@ -630,10 +628,6 @@ export interface components {
             advantages: components["schemas"]["Explained"][];
             /** At */
             at: number;
-            /** Cost */
-            cost?: {
-                [key: string]: number;
-            } | null;
             counterfactual: components["schemas"]["Counterfactual"] | null;
             /** Critical */
             critical?: boolean | null;
@@ -991,33 +985,6 @@ export interface components {
             message: string;
             /** Value */
             value?: unknown;
-        };
-        /** FarmPaymentOut */
-        FarmPaymentOut: {
-            /** At */
-            at: number;
-            /** Cost */
-            cost: {
-                [key: string]: number;
-            };
-            /** Name */
-            name: string;
-            /** Task Id */
-            task_id: string;
-        };
-        /**
-         * FarmTargetsOut
-         * @description What to farm before `session_end` for the payments planned until then (E34).
-         */
-        FarmTargetsOut: {
-            /** Payments */
-            payments: components["schemas"]["FarmPaymentOut"][];
-            /** Session End */
-            session_end: number;
-            /** Totals */
-            totals: {
-                [key: string]: number;
-            };
         };
         /** GameDataUpdatedIn */
         GameDataUpdatedIn: {
@@ -1483,12 +1450,6 @@ export interface components {
             engine: string;
             /** Excluded */
             excluded: components["schemas"]["ExcludedOut"][];
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             goal?: components["schemas"]["GoalRef"] | null;
             /** Horizon Days */
             horizon_days: number;
@@ -1549,12 +1510,6 @@ export interface components {
             critical_path: boolean;
             /** Engine */
             engine?: string | null;
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             goal?: components["schemas"]["GoalRef"] | null;
             /** Horizon Days */
             horizon_days?: number | null;
@@ -1603,12 +1558,6 @@ export interface components {
             critical_path: boolean;
             /** Detected War Windows */
             detected_war_windows?: components["schemas"]["DetectedWarWindow"][];
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             /** Strategy */
             strategy?: string | null;
             /** Town Hall Skip Lanes */
@@ -1707,7 +1656,6 @@ export interface components {
             actions: components["schemas"]["ActionOut"][];
             /** Critical Alerts */
             critical_alerts: (components["schemas"]["ChainStoppedOut"] | components["schemas"]["LaneStoppedOut"])[];
-            farm_targets?: components["schemas"]["FarmTargetsOut"] | null;
             /** Fictional */
             fictional: boolean;
             /** Now */
@@ -2217,12 +2165,6 @@ export interface components {
              * @default false
              */
             critical_path: boolean;
-            /**
-             * Farm Mode
-             * @default tracked
-             * @enum {string}
-             */
-            farm_mode: "tracked" | "on_demand";
             /** Strategy */
             strategy?: string | null;
             /** Town Hall Skip Lanes */

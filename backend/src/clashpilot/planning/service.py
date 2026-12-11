@@ -29,11 +29,8 @@ A plan belongs to one village (E32, ADR-BB3): `PlanParams.base` (`"home"` by def
 `"builder"`) is stored with the params, so a replanning, a scenario and the town hall
 comparator compile the plan's own village again. `input_hash` covers it when it is `"builder"`.
 
-`PlanParams.farm_mode` (E34, ADR-F1) is `"tracked"` by default; under `"on_demand"` the problem
-is compiled with every resource farmed on demand (`compile_problem(..., farm_mode=)`), no
-`no_farm_rate` warning is given, the typed stock gives no reliability factor, and the body keeps
-the effective cost of each planned start (`costs`, read by `recommendations/now`). `input_hash`
-covers it when it is `"on_demand"`.
+A plan reads no resource (T06, ADR-T1): there is no farm mode, no resource is a mandatory input,
+no warning nor reliability factor comes from a stock, and the body carries no cost.
 
 The boosts running at the export time (C04, ADR-A3) give every plan of that snapshot the warning
 `export_boost_active`, even once they are over: the timers were read while they ran. A
@@ -55,12 +52,12 @@ from clashpilot.gamedata.rules import PotionRule, item_rule
 from clashpilot.ingest.state import ManualState, RunningJob, Village, VillageSnapshot
 from clashpilot.planning.compile import HOME, compile_problem, running_jobs
 from clashpilot.planning.critical import prioritize_critical, unknown_lanes
-from clashpilot.planning.explain import consumed_resources, explain_plan, reliability
+from clashpilot.planning.explain import explain_plan, reliability
 from clashpilot.planning.journal import JournalEntry, KnownJob, objective_of, replay
-from clashpilot.planning.model import Decision, FarmMode, Plan, Problem
+from clashpilot.planning.model import Decision, Plan, Problem
 from clashpilot.planning.objective import Objective, score
 from clashpilot.planning.registry import PLANNERS, Planner, PlannerConfig
-from clashpilot.planning.simulate import SimResult, Violation, effective_cost, simulate
+from clashpilot.planning.simulate import SimResult, Violation, simulate
 from clashpilot.planning.strategies import (
     apply_strategy,
     goal_of,
@@ -78,7 +75,6 @@ DEFAULT_PROFILE: Profile = "fast"
 AUTO_ENGINE = "auto"
 FALLBACK_ENGINE = "rollout"
 REPRODUCIBLE_ENGINES = frozenset({"baseline", "rollout"})
-NO_FARM_RATE = "no_farm_rate"
 WAR_DETECTION_UNAVAILABLE = "war_detection_unavailable"
 EXPORT_BOOST_ACTIVE = "export_boost_active"
 # Boost key of the export -> the potion rule of the pack it applies. Only confirmed keys.
@@ -148,7 +144,6 @@ class PlanParams:
     town_hall_skip_lanes: tuple[str, ...] = ()
     composition_first: bool = False
     base: Village = HOME
-    farm_mode: FarmMode = "tracked"
     # E39: the windows of the village preferences and the wars detected through the official
     # API, hero blackouts of a home plan whatever the strategy; the flag says the detection was
     # asked for and failed.
@@ -160,8 +155,8 @@ class PlanParams:
     def from_json(cls, document: Mapping[str, Any]) -> Self:
         """The params stored as JSON; a plan stored before E16 has no strategy, before E24 no
         `critical_path` (false), before E29 no `town_hall_skip_lanes` (empty) nor
-        `composition_first` (false), before E32 no `base` (home), before E34 no `farm_mode`
-        (tracked), before E39 no war window of the preferences nor detected."""
+        `composition_first` (false), before E32 no `base` (home), before E39 no war window of the
+        preferences nor detected."""
         goal = document.get("goal")
         return cls(
             horizon_days=int(document["horizon_days"]),
@@ -179,7 +174,6 @@ class PlanParams:
             ),
             composition_first=bool(document.get("composition_first", False)),
             base=_base(document.get("base", HOME)),
-            farm_mode=_farm_mode(document.get("farm_mode", "tracked")),
             preference_war_windows=tuple(
                 (int(start), int(end)) for start, end in document.get("preference_war_windows", ())
             ),
@@ -191,13 +185,6 @@ class PlanParams:
             ),
             war_detection_unavailable=bool(document.get("war_detection_unavailable", False)),
         )
-
-
-def _farm_mode(value: Any) -> FarmMode:
-    if value not in ("tracked", "on_demand"):
-        raise ValueError(f"unknown farm mode: {value!r}")
-    mode: FarmMode = value
-    return mode
 
 
 def _base(value: Any) -> Village:
@@ -235,7 +222,6 @@ def resolve_params(
     town_hall_skip_lanes: Sequence[str] = (),
     composition_first: bool = False,
     base: Village = HOME,
-    farm_mode: FarmMode = "tracked",
 ) -> PlanParams:
     """The SPEC defaults: `auto` if registered else `rollout`, profile `fast`, 90 days.
 
@@ -259,7 +245,6 @@ def resolve_params(
         town_hall_skip_lanes=tuple(dict.fromkeys(town_hall_skip_lanes)),
         composition_first=composition_first,
         base=base,
-        farm_mode=farm_mode,
     )
 
 
@@ -361,13 +346,12 @@ def input_hash(
     town_hall_skip_lanes: Sequence[str] = (),
     composition_first: bool = False,
     base: Village = HOME,
-    farm_mode: FarmMode = "tracked",
 ) -> str:
     """The digest of the engine inputs; each plan option counts only when set, so the hashes of
     the plans without it stay what they were."""
     compiled = dataclasses.asdict(problem)
     if not problem.resources.on_demand:
-        del compiled["resources"]["on_demand"]  # the digest of a tracked problem is unchanged
+        del compiled["resources"]["on_demand"]  # the digest of an older problem is unchanged
     document: dict[str, Any] = {
         "problem": compiled,
         "objective": dataclasses.asdict(objective),
@@ -383,8 +367,6 @@ def input_hash(
         document["composition_first"] = True
     if base != HOME:
         document["base"] = base
-    if farm_mode != "tracked":
-        document["farm_mode"] = farm_mode
     return hashlib.sha256(canonical_json(document).encode("utf-8")).hexdigest()
 
 
@@ -395,7 +377,6 @@ def hash_options(params: PlanParams) -> dict[str, Any]:
         "town_hall_skip_lanes": params.town_hall_skip_lanes,
         "composition_first": params.composition_first,
         "base": params.base,
-        "farm_mode": params.farm_mode,
     }
 
 
@@ -487,11 +468,9 @@ def compile_inputs(
     carried: Mapping[str, tuple[int, int]] | None = None,
     *,
     base: Village = HOME,
-    farm_mode: FarmMode = "tracked",
 ) -> tuple[Problem, dict[str, KnownJob]]:
     """The problem of the village `base` from the export and the journal at `now`, and every
-    started job known then, its resources farmed as `farm_mode` says. The jobs of the export end
-    as `boosted_snapshot` says.
+    started job known then. The jobs of the export end as `boosted_snapshot` says.
 
     `carried` keeps the `(start, lane_slot)` an earlier plan gave the jobs of the export.
     Raises `MissingInputError`.
@@ -508,7 +487,6 @@ def compile_inputs(
         horizon_days,
         journal=state,
         base=base,
-        farm_mode=farm_mode,
     )
     return problem, known
 
@@ -522,9 +500,7 @@ def create_plan(
     `compile_problem`), `UnknownLaneError` and `InvalidPlanError`.
     """
     check_goal(inputs.pack, params)
-    compiled, _ = compile_inputs(
-        inputs, now, params.horizon_days, base=params.base, farm_mode=params.farm_mode
-    )
+    compiled, _ = compile_inputs(inputs, now, params.horizon_days, base=params.base)
     check_lanes(compiled, params)
     problem, weights = with_strategy(compiled, params)
     objective = objective_of(inputs.journal) or weights
@@ -554,11 +530,7 @@ def describe(
     if not sim.valid:
         raise InvalidPlanError(params.engine, sim.violations)
 
-    consumed = consumed_resources(problem)
-    on_demand = params.farm_mode == "on_demand"
     warnings = list(plan.warnings)
-    if not on_demand and any(name not in inputs.manual.farm_rate for name in consumed):
-        warnings.append(NO_FARM_RATE)
     if params.war_detection_unavailable:
         warnings.append(WAR_DETECTION_UNAVAILABLE)
     if inputs.snapshot.boosts:
@@ -613,21 +585,7 @@ def describe(
         "critical_path": params.critical_path,
         "town_hall_skip_lanes": list(params.town_hall_skip_lanes),
         "composition_first": params.composition_first,
-        "farm_mode": params.farm_mode,
     }
-    if on_demand:
-        tasks = {task.id: task for task in problem.tasks}
-        body["costs"] = {
-            a.task_id: effective_cost(problem, tasks[a.task_id], a.start)
-            for a in plan.assignments
-            if a.task_id in tasks
-        }
-    # On demand, the typed stock is not read: it lowers no reliability.
-    resources = (
-        {}
-        if on_demand
-        else {name: (typed.status, typed.as_of) for name, typed in inputs.manual.resources.items()}
-    )
     return PlanOutcome(
         params=params,
         problem=problem,
@@ -639,7 +597,7 @@ def describe(
         reproducible=reproducible,
         body=body,
         explanations=_explanations(problem, plan, sim, explanations),
-        reliability=reliability(consumed, resources, fictional=pack.data.fictional, now=now),
+        reliability=reliability(fictional=pack.data.fictional),
     )
 
 

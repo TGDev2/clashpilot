@@ -29,7 +29,7 @@ from clashpilot.planning.critical import (
     critical_path,
     unknown_lanes,
 )
-from clashpilot.planning.model import FarmMode, Problem
+from clashpilot.planning.model import Problem
 from clashpilot.planning.service import PlanInputs, compile_inputs
 from clashpilot.storage import journal as journal_store
 from clashpilot.storage import plans as store
@@ -221,21 +221,13 @@ def _document(
     )
 
 
-def _farm_mode(request: Request, village_id: str, base: Village) -> FarmMode:
-    """The resource mode of the latest plan of `base` (E34); tracked without a plan."""
-    with open_db(_data_dir(request)) as connection:
-        stored = store.latest_plan(connection, village_id, base)
-    return stored.params.farm_mode if stored is not None else "tracked"
-
-
 def _critical_path(
     request: Request, village_id: str, skip_lanes: list[str], base: Village
 ) -> CriticalPathOut:
     now: int = request.app.state.clock()
     inputs = _inputs(request, village_id, base)
-    farm_mode = _farm_mode(request, village_id, base)
     try:
-        problem, _ = compile_inputs(inputs, now, HORIZON_DAYS, base=base, farm_mode=farm_mode)
+        problem, _ = compile_inputs(inputs, now, HORIZON_DAYS, base=base)
     except MissingInputError as error:
         raise ApiError(
             409,
