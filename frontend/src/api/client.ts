@@ -21,7 +21,6 @@ export type AssignmentOut = components["schemas"]["AssignmentOut"];
 export type CriticalPathOut = components["schemas"]["CriticalPathOut"];
 export type EstimateOut = components["schemas"]["Estimate"];
 export type CriticalAlertOut = RecommendationsOut["critical_alerts"][number];
-export type FarmTargetsOut = components["schemas"]["FarmTargetsOut"];
 type PreviewSchema = components["schemas"]["SchedulePreview"];
 /** As the client hands it over: each window is a `[start, end]` pair of UTC epochs, typed loosely. */
 export type SchedulePreview = {
@@ -43,15 +42,12 @@ export function baseParams(base: Base): { base?: "builder" } {
 }
 
 type PlanRequest = components["schemas"]["PlanRequest"];
-/**
- * The options of `POST .../plans` that take a server default: false, the home village, and the
- * tracked resource mode.
- */
-type PlanFlags = "critical_path" | "composition_first" | "base" | "farm_mode";
+/** The options of `POST .../plans` that take a server default: false and the home village. */
+type PlanFlags = "critical_path" | "composition_first" | "base";
 /**
  * A `POST .../plans` body. The server gives `critical_path` and `composition_first` their default
- * (false), `base` the home village and `farm_mode` "tracked" when they are left out, although the
- * generated type marks them required: openapi-typescript drops the `?` of any field with a default.
+ * (false) and `base` the home village when they are left out, although the generated type marks
+ * them required: openapi-typescript drops the `?` of any field with a default.
  */
 export type PlanBody = Omit<PlanRequest, PlanFlags> & Partial<Pick<PlanRequest, PlanFlags>>;
 
@@ -61,7 +57,7 @@ export function planBody(body: PlanBody): PlanRequest {
 }
 
 type VillagePreferences = components["schemas"]["VillagePreferences"];
-type PreferenceFlags = "critical_path" | "composition_first" | "farm_mode" | "war_auto";
+type PreferenceFlags = "critical_path" | "composition_first" | "war_auto";
 /**
  * A preferences document of `GET/PUT .../preferences`, as stored: a key left out takes its server
  * default (the generated type marks the keys with a default required, as in `PlanBody`).

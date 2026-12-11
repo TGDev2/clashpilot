@@ -357,8 +357,6 @@ export const fr = {
     eventCostCut: "Réduction de coût (%)",
     addEvent: "Ajouter un événement",
     removeEvent: "Retirer cet événement",
-    onDemand: "Mode « je farme ce qu'il faut » : rien à saisir ici",
-    onDemandHint: "Le stock et le revenu de ce village ne servent plus au plan (voir Réglages).",
     eventIncomplete: "Chaque événement a besoin d'un nom, d'un début et d'une fin après le début.",
     eventPercent: "Une réduction ne peut pas dépasser 100 %.",
     lanes: {
@@ -421,11 +419,6 @@ export const fr = {
     plannedDelay: (duration: string) => `(${duration} prévues)`,
     boostActive:
       "Un boost était actif lors de l'export : les travaux en cours peuvent finir plus tôt que prévu. Réimportez votre village une fois le boost terminé.",
-    cost: "Coût :",
-    farmTitle: "Ressources à farmer",
-    farmBefore: (time: string) => `À farmer avant ${time} :`,
-    farmNothing: "rien, aucun paiement prévu d'ici là.",
-    farmPayments: "Paiements prévus",
     overdue: (time: string) => `À lancer maintenant – prévu à ${time}`,
     heroesReserved: (until: string) => `Héros réservés à la guerre jusqu'au ${until}`,
   },
@@ -513,13 +506,6 @@ export const fr = {
     saving: "Enregistrement…",
     saved: "Horaire enregistré.",
     fixErrors: "Corrigez les champs signalés avant d'enregistrer.",
-    resources: {
-      title: "Ressources",
-      onDemand: "Je farme ce qu'il faut (pas de stock ni de revenu à saisir)",
-      onDemandHint:
-        "Le plan suppose chaque amélioration payable au moment voulu, sans dépasser la capacité de tes réserves, et « Que faire maintenant ? » te dit quoi farmer avant chaque session. Ce réglage vaut pour le village affiché.",
-      saved: "Réglage enregistré.",
-    },
     wars: {
       title: "Guerres",
       auto: "Détecter automatiquement mes guerres et ma ligue (API officielle)",

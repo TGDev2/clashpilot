@@ -94,7 +94,7 @@ function ExportSection({ onImported }: { onImported: (state: VillageState) => vo
 }
 
 export function Import() {
-  const { villageId, setVillageId, base } = useVillage();
+  const { villageId, setVillageId } = useVillage();
   const { hash } = useLocation();
   const [imports, setImports] = useState(0);
 
@@ -117,7 +117,7 @@ export function Import() {
         />
         <Changes villageId={villageId} version={imports} />
         <SyncPanel villageId={villageId} />
-        <ManualForm villageId={villageId} base={base} />
+        <ManualForm villageId={villageId} />
         <PacksPanel />
       </div>
     </>

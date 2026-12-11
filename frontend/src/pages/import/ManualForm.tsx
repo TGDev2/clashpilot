@@ -8,7 +8,6 @@ import {
   settle,
 } from "../../api/client";
 import { useApi } from "../../api/useApi";
-import { usePreferences } from "../../api/usePreferences";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import { Button, inputClass, ProblemAlert, Section, TextAlert } from "../../components/ui";
 import { fr, frBuilder } from "../../i18n/fr";
@@ -316,28 +315,13 @@ function Saved({ saved }: { saved: ManualOut }) {
 }
 
 /** What the export cannot say: stocks, builders, income per hour, magic items. */
-export function ManualForm({
-  villageId,
-  base = "home",
-}: {
-  villageId: string | null;
-  /** The base shown: farmed on demand, its stock and income fields are hidden. */
-  base?: Base;
-}) {
+export function ManualForm({ villageId }: { villageId: string | null }) {
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [saved, setSaved] = useState<ManualOut | undefined>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | undefined>();
   const [localError, setLocalError] = useState<string | undefined>();
   const touched = useRef(false);
-
-  const preferences = usePreferences(villageId, base);
-  // Farmed on demand, the base shown needs no stock nor income: its fields are hidden (their saved
-  // values stay in the draft, so a save keeps them).
-  const onDemand = preferences.data?.farm_mode === "on_demand";
-  const shownResources = onDemand
-    ? RESOURCES.filter((name) => BUILDER_RESOURCES.includes(name) !== (base === "builder"))
-    : RESOURCES;
 
   const stored = useApi(
     () =>
@@ -415,14 +399,8 @@ export function ManualForm({
       >
         <div className="space-y-3">
           <h3 className="text-sm font-medium">{fr.manual.resourcesTitle}</h3>
-          {onDemand && (
-            <div className="rounded-lg border border-confirmed/50 bg-confirmed/10 p-3 text-sm">
-              <p className="font-medium text-bone">{fr.manual.onDemand}</p>{" "}
-              <p className="text-xs text-mist">{fr.manual.onDemandHint}</p>
-            </div>
-          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            {shownResources.map((name) => (
+            {RESOURCES.map((name) => (
               <div key={name} className="space-y-2 rounded-lg border border-line/70 p-3">
                 <div className="grid grid-cols-[1fr_auto] items-end gap-2">
                   <NumberField

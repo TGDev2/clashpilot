@@ -22,7 +22,6 @@ import {
 import { fr } from "../i18n/fr";
 import { useVillage } from "../state/village";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
-import { ResourcesPanel } from "./settings/ResourcesPanel";
 import { WarsPanel } from "./settings/WarsPanel";
 
 type Kind = WeeklyWindow["kind"];
@@ -269,18 +268,10 @@ function WindowGroup({
   );
 }
 
-/**
- * The panels saving the preferences of the base shown, over one shared document so a key saved by
- * one is kept by the other. The wars only concern the home village (E39).
- */
+/** The panel saving the war preferences of the home village (E39), over its stored document. */
 function PreferencePanels({ villageId, base }: { villageId: string; base: Base }) {
   const document = usePreferenceDocument(villageId, base);
-  return (
-    <>
-      <ResourcesPanel document={document} />
-      {base === "home" && <WarsPanel villageId={villageId} document={document} />}
-    </>
-  );
+  return <WarsPanel villageId={villageId} document={document} />;
 }
 
 export function Settings() {
@@ -496,7 +487,7 @@ export function Settings() {
             </p>
           </div>
         </form>
-        {villageId !== null && (
+        {villageId !== null && base === "home" && (
           <PreferencePanels key={`${villageId}:${base}`} villageId={villageId} base={base} />
         )}
         <NotificationsPanel />
