@@ -96,6 +96,9 @@ class Problem:
     excluded: tuple[ExcludedTask, ...] = ()
     goal: Goal | None = None
     hero_blackouts: tuple[tuple[int, int], ...] = ()  # windows where no hero upgrades (E16)
+    # Task id -> the storage upgrades the compiler added to its `requires` (SPEC 4.2, ADR-T2).
+    # Read by the explanations only: the requirements themselves are in `Task.requires`.
+    storage_requires: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
