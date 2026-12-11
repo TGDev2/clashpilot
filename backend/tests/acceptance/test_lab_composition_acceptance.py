@@ -428,7 +428,7 @@ def test_a_plan_stored_without_the_keys_is_replanned_with_their_defaults(tmp_pat
             "UPDATE plans SET params = ? WHERE plan_id = ?", (json.dumps(params), plan["plan_id"])
         )
 
-    event = {"type": "resources_corrected", "resources": {"elixir": 900_000}}
+    event = {"type": "schedule_changed"}
     answer = ok(
         v.client.post(f"/api/villages/{VILLAGE}/plans/{plan['plan_id']}/events", json=event)
     )
@@ -624,7 +624,7 @@ def test_a_replanning_keeps_both_options_of_the_plan(tmp_path: Path) -> None:
     with spying() as spy:
         first = post_plan(v, {**FINISH_TH, **FIRST, **SKIP_LAB})
         boosted = values(spy.calls[-1].problem)
-        event = {"type": "resources_corrected", "resources": {"elixir": 900_000}}
+        event = {"type": "schedule_changed"}
         answer = ok(
             v.client.post(f"/api/villages/{VILLAGE}/plans/{first['plan_id']}/events", json=event)
         )

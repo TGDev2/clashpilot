@@ -55,7 +55,6 @@ Shapes that the task text leaves open are fixed here:
   - `goal_finish`: end of the last task of the goal when every goal task ends by `horizon_end`,
     else null (without a goal the value is left to the implementation);
   - `finished_count`: plan assignments (status `planned`) ending at or before `horizon_end`;
-  - `remaining_cost`: a mapping resource -> non-negative amount;
   - `value_gained`: a non-negative number;
   - `hero_unavailable_s`: seconds of `[now, horizon_end)` covered by the jobs of hero tasks;
   - `logins`: number of logins of the plan (maximal groups of starts at most `login_merge_s`,
@@ -465,14 +464,12 @@ def expected_figures(body: Mapping[str, Any], goal_tasks: Iterable[str]) -> Expe
 ROW_FIELDS = (
     "goal_finish",
     "finished_count",
-    "remaining_cost",
     "value_gained",
     "hero_unavailable_s",
     "logins",
     "idle_builder_s",
     "proof",
 )
-RESOURCES = {"gold", "elixir", "dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore"}
 
 
 def check_row(row: Mapping[str, Any]) -> None:
@@ -482,10 +479,6 @@ def check_row(row: Mapping[str, Any]) -> None:
     for name in ("finished_count", "hero_unavailable_s", "logins", "idle_builder_s"):
         assert isinstance(row[name], int) and row[name] >= 0, (name, row)
     assert isinstance(row["value_gained"], int | float) and row["value_gained"] >= 0, row
-    remaining = row["remaining_cost"]
-    assert isinstance(remaining, dict), row
-    assert set(remaining) <= RESOURCES, remaining
-    assert all(isinstance(v, int | float) and v >= 0 for v in remaining.values()), remaining
     check_proof(row["proof"])
 
 

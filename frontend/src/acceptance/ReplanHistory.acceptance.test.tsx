@@ -37,8 +37,7 @@
  * Historique (`/historique`): `GET .../journal` (most recent first, shown in that order) and the zone of
  * `GET .../schedule` (`tz`). One row per entry, with the French type (task_started "Lancement",
  * task_finished "Fin", priority_changed "Priorités modifiées", item_used "Objet utilisé",
- * resources_corrected "Ressources corrigées", schedule_changed "Horaire modifié", game_data_updated
- * "Données de jeu mises à jour", snapshot_imported "Nouvel import"), the local date and time of `at`, the
+ * schedule_changed "Horaire modifié", game_data_updated "Données de jeu mises à jour", snapshot_imported "Nouvel import"), the local date and time of `at`, the
  * `task_id` when there is one, and when `plan_id` is not null a link (`a[href]`) whose text is "Plan N"
  * and whose href holds N. The raw type code is never shown.
  *
@@ -735,7 +734,6 @@ describe("Historique", () => {
   it.each([
     ["task_finished", "Fin"],
     ["item_used", "Objet utilisé"],
-    ["resources_corrected", "Ressources corrigées"],
     ["game_data_updated", "Données de jeu mises à jour"],
   ])("says %s as %s", async (type, label) => {
     installFetch(

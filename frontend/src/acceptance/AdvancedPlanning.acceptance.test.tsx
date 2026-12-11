@@ -29,8 +29,7 @@
  * `infeasible` one "Infaisable", then each reason `message`; neither has a checkbox nor any result
  * (no table, no "Preuve", no "Tâches terminées"). The button "Comparer la sélection" sends
  * `POST .../scenarios/compare {scenario_ids}` and shows one `table`: columns (the API figures) "Scénario",
- * "Fin du but" (local time), "Tâches terminées", "Coût restant" (amount per resource, with its name),
- * "Valeur gagnée", "Héros indisponibles", "Connexions", "Constructeurs inactifs", "Preuve" (the proof
+ * "Fin du but" (local time), "Tâches terminées", "Valeur gagnée", "Héros indisponibles", "Connexions", "Constructeurs inactifs", "Preuve" (the proof
  * label); a first row "Plan réel" (the answer's `plan`), then one row per scenario in the answer's
  * order, each headed by its name. A null figure is the badge "Inconnu". The creation form: the text field
  * "Nom du scénario", the native select "Modification" with the seven overlays "Lancer une tâche maintenant"
@@ -51,9 +50,8 @@
  * `ok` shows the scope text, the proof label, and a `table` of the options in the API's order (it is
  * already ranked), columns "Option" ("Garder", "Utiliser", "Finir avec des gemmes"), "Tâche" (the
  * task id), "Variation du score" (the `score_delta`, `0` for Garder; "Inconnu" when null), "Conséquences"
- * (the French messages; for `gem_finish` the gems) . For gems a second section headed "Assistants" shows
- * `helpers` the same way (a row per upgrade: "niveau N" of `to_level`, the cost, the score cell), or "Non
- * pris en charge" and the reasons when its status says so. A failure shows the API `message` in an alert.
+ * (the French messages; for `gem_finish` the gems). A failure shows the API `message` in an alert. The
+ * remaining cost column and the helpers section went with T07 (the plan reads no resource).
  *
  * Fiche d'un niveau (`/donnees/{pack_id}/{data_id}/{level}`, `GET /api/gamedata/packs/{pack_id}/items/
  * {data_id}`): the item name as a heading, "Niveau N", the source label, a form with the number fields
@@ -232,16 +230,6 @@ async function rowWith(
     throw new Error(`no element with the text "${text}"`);
   }
   return rowOf(first);
-}
-
-/** The section (`section` element or role region) headed by `name`. */
-async function sectionOf(name: string): Promise<HTMLElement> {
-  const heading = await screen.findByRole("heading", { name });
-  const section = heading.closest<HTMLElement>("section, [role='region']");
-  if (section === null) {
-    throw new Error(`the heading "${name}" is not inside a section`);
-  }
-  return section;
 }
 
 /** The cell of `row` under the column named `header` in `table`. */
@@ -582,7 +570,6 @@ function figures(overrides: Record<string, unknown>) {
   return {
     goal_finish: null,
     finished_count: null,
-    remaining_cost: null,
     value_gained: null,
     hero_unavailable_s: null,
     logins: null,
@@ -598,7 +585,6 @@ const COMPARISON = {
     ...figures({
       goal_finish: T_0415,
       finished_count: 41,
-      remaining_cost: { gold: 123_456, elixir: 7_890 },
       value_gained: 321,
       hero_unavailable_s: 7_200,
       logins: 6,
@@ -614,7 +600,6 @@ const COMPARISON = {
       ...figures({
         goal_finish: T_1730,
         finished_count: 43,
-        remaining_cost: { gold: 98_765 },
         value_gained: 355,
         hero_unavailable_s: 3_600,
         logins: 5,
@@ -629,7 +614,6 @@ const COMPARISON = {
       ...figures({
         goal_finish: T_1900,
         finished_count: 40,
-        remaining_cost: { elixir: 45_678 },
         value_gained: null,
         hero_unavailable_s: 0,
         logins: 4,
@@ -745,7 +729,6 @@ describe("Scénarios", () => {
       "Scénario",
       "Fin du but",
       "Tâches terminées",
-      "Coût restant",
       "Valeur gagnée",
       "Héros indisponibles",
       "Connexions",
@@ -767,13 +750,6 @@ describe("Scénarios", () => {
     expect(compact(cellUnder(table, now, "Tâches terminées"))).toContain("43");
     expect(compact(cellUnder(table, away, "Tâches terminées"))).toContain("40");
 
-    const realCost = cellUnder(table, real, "Coût restant");
-    expect(compact(realCost)).toContain("123456");
-    expect(compact(realCost)).toContain("7890");
-    expect(textOf(realCost)).toContain("Or");
-    expect(textOf(realCost)).toContain("Élixir");
-    expect(compact(cellUnder(table, now, "Coût restant"))).toContain("98765");
-    expect(compact(cellUnder(table, away, "Coût restant"))).toContain("45678");
     expect(compact(cellUnder(table, now, "Valeur gagnée"))).toContain("355");
     expect(textOf(cellUnder(table, real, "Preuve"))).toContain(HEURISTIC_TEXT);
   });
@@ -982,9 +958,6 @@ const consequence = (code: string, message: string, extra: Record<string, unknow
   task_id: null,
   end_before: null,
   end_after: null,
-  resource: null,
-  before: null,
-  after: null,
   ...extra,
 });
 
@@ -1012,11 +985,7 @@ const ITEM_ANSWER = {
     }),
     option({ task_id: "t-3", score_delta: 0.75 }),
     option({ kind: "keep", task_id: null, at: null, score_delta: 0 }),
-    option({
-      task_id: "t-1",
-      score_delta: -1.25,
-      consequences: [consequence("resource_filled", "Le stock d'or se remplit plus vite.")],
-    }),
+    option({ task_id: "t-1", score_delta: -1.25 }),
   ],
   proof: HEURISTIC,
   reference_plan_id: 7,
@@ -1039,21 +1008,6 @@ const GEMS_ANSWER = {
   proof: HEURISTIC,
   reference_plan_id: 7,
   scope: "Comparaison sur 1 amélioration en cours",
-  helpers: {
-    status: "ok",
-    reasons: [],
-    options: [
-      {
-        data_id: 1_000_500,
-        from_level: 4,
-        to_level: 5,
-        cost: { gold: 65_432 },
-        score_delta: null,
-        consequences: [],
-        reliability: RELIABILITY,
-      },
-    ],
-  },
 };
 
 const UNSUPPORTED_ANSWER = {
@@ -1113,9 +1067,6 @@ describe("Objets magiques", () => {
     expect(textOf(cellUnder(table, rows[0] as HTMLElement, "Conséquences"))).toContain(
       "La tâche t-2 finit 1 h plus tôt.",
     );
-    expect(textOf(cellUnder(table, rows[3] as HTMLElement, "Conséquences"))).toContain(
-      "Le stock d'or se remplit plus vite.",
-    );
     expect(bodyText()).toContain("Comparaison sur 3 tâches candidates");
     expect(bodyText()).toContain(HEURISTIC_TEXT);
     expect(withoutProof(bodyText())).not.toMatch(/optimal/i);
@@ -1159,7 +1110,7 @@ describe("Objets magiques", () => {
     expect(screen.queryAllByRole("table")).toHaveLength(0);
   });
 
-  it("compares the gems and prices the helpers, their score being unknown", async () => {
+  it("compares the gems, each finish with its price in gems", async () => {
     installFetch(itemsWorld({ body: ITEM_ANSWER }));
     const user = userEvent.setup();
     open("/objets");
@@ -1170,17 +1121,7 @@ describe("Objets magiques", () => {
     await waitFor(() => expect(callsTo("POST", `${VILLAGE}/gems/compare`)).toHaveLength(1));
     expect(sentBody(callsTo("POST", `${VILLAGE}/gems/compare`)[0])).toEqual({});
 
-    const helpers = await sectionOf("Assistants");
-    const helperTable = within(helpers).getByRole("table");
-    const [helperRow] = bodyRows(helperTable);
-    expect(textOf(helperRow as HTMLElement)).toMatch(/niveau\s*5/i);
-    expect(compact(helperRow as HTMLElement)).toContain("65432");
-    expect(textOf(cellUnder(helperTable, helperRow as HTMLElement, "Variation du score"))).toBe(
-      "Inconnu",
-    );
-
-    const tables = screen.getAllByRole("table");
-    const optionTable = tables.find((table) => !helpers.contains(table)) as HTMLElement;
+    const optionTable = await tableWith("Option");
     const rows = bodyRows(optionTable);
     expect(rows.map((row) => textOf(cellUnder(optionTable, row, "Option")))).toEqual([
       "Finir avec des gemmes",
@@ -1191,36 +1132,6 @@ describe("Objets magiques", () => {
       /1[.,]5\b/,
     );
     expect(withoutProof(bodyText())).not.toMatch(/optimal/i);
-  });
-
-  it("says Non pris en charge in the helpers section when they have no rule", async () => {
-    installFetch(
-      itemsWorld(
-        { body: ITEM_ANSWER },
-        {
-          body: {
-            ...GEMS_ANSWER,
-            helpers: {
-              status: "unsupported",
-              reasons: [
-                { code: "no_helper_rule", message: "Aucune règle de coût pour les assistants." },
-              ],
-              options: [],
-            },
-          },
-        },
-      ),
-    );
-    const user = userEvent.setup();
-    open("/objets");
-    render(<App />);
-
-    await user.click(await screen.findByRole("button", { name: "Comparer les gemmes" }));
-
-    const helpers = await sectionOf("Assistants");
-    expect(textOf(helpers)).toContain("Non pris en charge");
-    expect(textOf(helpers)).toContain("Aucune règle de coût pour les assistants.");
-    expect(within(helpers).queryAllByRole("table")).toHaveLength(0);
   });
 });
 

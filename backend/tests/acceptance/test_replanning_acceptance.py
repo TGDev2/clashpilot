@@ -5,7 +5,7 @@ SPEC ADR-4 and ADR-7; brief constraint 8 (no retroactive change).
 Frozen with the task. They describe `POST /api/villages/{id}/plans/{plan_id}/events` and
 `GET /api/villages/{id}/journal` end to end over HTTP, on the fictional pack
 `backend/tests/fixtures/packs/fictional_pack_items.json` (the fictional pack with invented rules
-for books, potions and runes), with engine `rollout`, profile `repro` and the fields of
+for books and potions), with engine `rollout`, profile `repro` and the fields of
 `TEST_CONFIG` as `Settings.planner_overrides`.
 
 Shapes that the task text leaves open are fixed here:
@@ -15,8 +15,7 @@ Shapes that the task text leaves open are fixed here:
   of `Objective` by name, used as given (an explicit `perturbation` included). The frozen E05
   OpenAPI guard refuses any schema property named like a login, `logins` included: `objective`
   stays a free mapping in the schema. `item_used`: `{item, task_id, at}`, `task_id` null for a
-  potion or a rune. `resources_corrected`: `{resources}`, whole units per resource, observed at
-  the event. `schedule_changed` and `snapshot_imported` carry no field: they read the stored
+  potion. `schedule_changed` and `snapshot_imported` carry no field: they read the stored
   schedule profile and the latest imported snapshot. `game_data_updated`: `{pack_id}`; the tests
   install and activate that pack before posting. An event without `at` happens at the clock's now.
 - The event is posted on the latest plan. A 200 answers `plan_id` (the new plan, which
@@ -36,7 +35,7 @@ Shapes that the task text leaves open are fixed here:
   listed it keeps its start, its lane slot and its real end.
 - The plan reads no resource (no stock nor income): the effect of a rune and of
   `resources_corrected` on the `Problem`, and the stock inputs, were removed from this frozen file
-  with the farm mode; both events are still accepted and journaled.
+  with the farm mode; both events, and the cost of a start in the journal, went with T07.
 - `GET plans/latest` carries `stale`. `GET journal` answers the rows as a JSON list or under
   `entries`, each `{type, at, task_id, payload, plan_id}`; `task_id` is null for an event without
   task. A refused event changes nothing: same latest plan, same journal, same stored plans.
@@ -580,14 +579,6 @@ def duration_of(pack: dict[str, Any], task_id: str) -> int:
     raise AssertionError(f"no pack row for {task_id}")
 
 
-def cost_of(pack: dict[str, Any], task_id: str) -> dict[str, int]:
-    data_id, to_level = klass(task_id)
-    for row in pack["levels"]:
-        if (row["data_id"], row["level"]) == (data_id, to_level):
-            return {name: int(amount) for name, amount in row["cost"].items() if amount}
-    raise AssertionError(f"no pack row for {task_id}")
-
-
 def first_login(plan: dict[str, Any]) -> tuple[int, set[str]]:
     start = min(entry["start"] for entry in planned(plan))
     return start, {entry["task_id"] for entry in planned(plan) if entry["start"] == start}
@@ -624,8 +615,6 @@ def test_every_event_type_answers_the_replanning_report(tmp_path: Path) -> None:
     replan(v, {"type": "priority_changed", "objective": NEW_OBJECTIVE})
     v.clock.set(NOW + 720)
     replan(v, item_used("research_potion", None, NOW + 720))
-    v.clock.set(NOW + 780)
-    replan(v, {"type": "resources_corrected", "resources": {"gold": 50_000}})
     v.clock.set(NOW + 840)
     put_schedule(v.client, profile_doc(sleep=("22:00", "07:00")))
     replan(v, {"type": "schedule_changed"})
@@ -763,10 +752,6 @@ def test_no_event_moves_a_started_job(tmp_path: Path) -> None:
     replan(v, task_started(TOWN_HALL_TO_3, NOW))
     jobs[TOWN_HALL_TO_3] = placed(frozen(latest(v))[TOWN_HALL_TO_3])
     assert jobs[TOWN_HALL_TO_3][:2] == (NOW, NOW + duration_of(items_pack(), TOWN_HALL_TO_3))
-
-    v.clock.set(NOW + 60)
-    replan(v, {"type": "resources_corrected", "resources": {"elixir": 40_000}})
-    check_kept(latest(v), jobs)
 
     v.clock.set(NOW + 120)
     replan(v, {"type": "priority_changed", "objective": NEW_OBJECTIVE})
@@ -1110,7 +1095,7 @@ def test_every_event_adds_a_journal_row_newest_first(tmp_path: Path) -> None:
 
     first = replan(v, task_started(CANNON_TO_3, NOW))
     v.clock.set(NOW + 600)
-    second = replan(v, {"type": "resources_corrected", "resources": {"gold": 90_000}})
+    second = replan(v, {"type": "schedule_changed"})
     v.clock.set(NOW + 1200)
     third = replan(v, {"type": "priority_changed", "objective": NEW_OBJECTIVE})
 
@@ -1120,17 +1105,13 @@ def test_every_event_adds_a_journal_row_newest_first(tmp_path: Path) -> None:
             assert key in row, (key, row)
     assert [row["type"] for row in rows] == [
         "priority_changed",
-        "resources_corrected",
+        "schedule_changed",
         "task_started",
     ]
     assert [row["at"] for row in rows] == [NOW + 1200, NOW + 600, NOW]
     assert [row["task_id"] for row in rows] == [None, None, CANNON_TO_3]
     for row, report in zip(rows, (third, second, first), strict=True):
         assert row["plan_id"] in (report["previous_plan_id"], report["plan_id"]), row
-    cost = rows[2]["payload"]["cost"]
-    assert {name: amount for name, amount in cost.items() if amount} == cost_of(
-        items_pack(), CANNON_TO_3
-    )
 
 
 # --------------------------------------------------------------------------- new snapshot

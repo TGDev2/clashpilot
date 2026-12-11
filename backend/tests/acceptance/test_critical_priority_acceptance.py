@@ -384,7 +384,7 @@ def test_a_plan_stored_without_the_key_is_replanned_with_critical_path_false(
             "UPDATE plans SET params = ? WHERE plan_id = ?", (json.dumps(params), plan["plan_id"])
         )
 
-    event = {"type": "resources_corrected", "resources": {"dark_elixir": 300}}
+    event = {"type": "schedule_changed"}
     answer = ok(
         v.client.post(f"/api/villages/{VILLAGE}/plans/{plan['plan_id']}/events", json=event)
     )
@@ -515,7 +515,7 @@ def test_a_replanning_keeps_the_critical_path_of_the_plan(tmp_path: Path) -> Non
         boosted = values(spy.calls[-1].problem)
         assert any(boosted[name] != plain[name] for name in HERO_TASKS)
 
-        event = {"type": "resources_corrected", "resources": {"dark_elixir": 300}}
+        event = {"type": "schedule_changed"}
         answer = ok(
             v.client.post(f"/api/villages/{VILLAGE}/plans/{first['plan_id']}/events", json=event)
         )

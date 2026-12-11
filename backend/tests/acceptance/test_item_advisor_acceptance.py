@@ -2,7 +2,7 @@
 
 SPEC section 4 (Problem, FrozenJob, Proof, objective `score`), section 5 (`rules` of the pack: the
 key of a rule is the item name; a missing or malformed key means "not supported"; `book_*`,
-`builder_potion`, `research_potion`, `rune_*`, `gem_finish`, `helper_upgrade`) and section 7
+`builder_potion`, `research_potion`, `gem_finish`) and section 7
 (budget: the HTTP tests pass the fields of `TEST_CONFIG` as `Settings.planner_overrides`, engine
 `rollout`, profile `repro`).
 
@@ -20,8 +20,9 @@ Shapes that the task text leaves open are fixed here:
   one is the reference (`no_plan` 404 otherwise).
 - `POST /api/villages/{village_id}/gems/compare` takes `{"candidate_tasks"?, "engine"?,
   "profile"?}` and compares keeping the gems with finishing a job with gems.
-- Both answer 200 with `{"status", "reasons", "options", "proof", "reference_plan_id", "scope"}`;
-  the gems answer also carries `"helpers": {"status", "reasons", "options"}`.
+- Both answer 200 with `{"status", "reasons", "options", "proof", "reference_plan_id", "scope"}`.
+  The runes and the helpers' upgrades went with T07 (the plan reads no resource): their parts of
+  this frozen file were removed.
   - `status` is `ok`, `unsupported` (the rule is absent or malformed in the active pack) or, for an
     item, `unavailable` (`magic_items` of the manual input gives it quantity 0). `reasons` is a
     list of `{"code", "message"}` (French message), non-empty unless `ok`; an item without its rule
@@ -31,31 +32,23 @@ Shapes that the task text leaves open are fixed here:
   - `options` is the ranking, by `score_delta` decreasing. Each option is `{"kind", "task_id",
     "at", "score_delta", "finish_delta_s", "consequences", "reliability"}`:
     - `kind`: `keep` (keep the item or the gems), `use` (use the item) or `gem_finish`;
-    - `task_id`: the task the option acts on, null for `keep` and for an item used on a lane or a
-      resource (potion, rune) rather than on one task;
+    - `task_id`: the task the option acts on, null for `keep` and for an item used on a lane
+      (potion) rather than on one task;
     - `at`: UTC epoch of the use (null allowed for `keep`);
     - `score_delta`: `score` of the plan with the option minus `score` of the plan without item
       (the plan the scenario engine makes from the latest plan's inputs without overlay, whose
       `proof.objective` the latest plan carries), both judged by `simulate`; exactly 0 for `keep`;
     - `finish_delta_s`: end of `task_id` with the option minus its end without it (0 for `keep`);
     - `consequences`: list of `{"code", "message", ...}`. A job whose end the option moves is listed
-      with the code `job_shortened` and `task_id`, `end_before`, `end_after`; a resource a rune
-      fills with the code `resource_filled` and `resource`, `before` (stock at `at`, before any
-      payment of that instant), `after` (no longer judged here: the plan reads no stock since the
-      farm mode went, so the resource parts of this frozen file were removed);
+      with the code `job_shortened` and `task_id`, `end_before`, `end_after`;
     - `reliability`: `{"level", "factors"}` as in the plan explanations (`high`, `medium`, `low`).
     A gem option adds `gems`: the gems of the first rate of `gem_finish` (by increasing `up_to_s`)
     whose `up_to_s` covers the seconds left, `end - at`. A `use` option of the same item can be
     the same `use_item` overlay of E18 (`{"item", "task_id", "at"}`).
   - Without `candidate_tasks` the options cover at least: for a book, each job running at the
-    plan's `now` whose item kind is in `kinds`; for a potion and a rune, a use at the plan's `now`;
+    plan's `now` whose item kind is in `kinds`; for a potion, a use at the plan's `now`;
     for gems, each job running at the plan's `now`. With `candidate_tasks`, the item options act on
     those tasks only.
-  - `helpers.options` holds one `{"data_id", "from_level", "to_level", "cost", "score_delta",
-    "consequences", "reliability"}` per helper of the export (section `helpers`) whose next level
-    has a row in `helper_upgrade`, from its imported level; `score_delta` may be null when the pack
-    has no rule for the helper's effect. Without `helper_upgrade`, `helpers.status` is
-    `unsupported` with its reasons and no option.
   - `proof` is the proof of the reference plan (`kind` among `heuristic`, `feasible`,
     `optimal_window`), `reference_plan_id` its `plan_id`, `scope` a non-empty French text giving
     the scope of the comparison. No text of the answer outside `proof` says "optimal": the ranking
@@ -109,9 +102,6 @@ PACK_LAB = 9000003
 PACK_CANNON = 9000004
 PACK_HERO = 9000006
 PACK_TROOP = 9000007
-# Fictional helpers added in memory to the pack.
-HELPER_ONE = 9000010
-HELPER_TWO = 9000011
 
 PLAN_REQUEST = {"horizon_days": 30, "engine": "rollout", "profile": "repro"}
 ENGINE = {"engine": "rollout", "profile": "repro"}
@@ -212,26 +202,13 @@ def items_pack() -> dict[str, Any]:
 
 
 def main_pack() -> dict[str, Any]:
-    """The items pack with its own potion values, a hero book and two helpers."""
+    """The items pack with its own potion values and a hero book."""
     pack = copy.deepcopy(items_pack())
     pack["pack_id"] = "fictional-test-pack-advisor"
     rules = pack["rules"]
     rules["builder_potion"] = {**BUILDER_POTION, "source": "s2"}
     rules["research_potion"] = {**RESEARCH_POTION, "source": "s2"}
     rules["book_of_fighting"] = {"kinds": ["hero"], "source": "s2"}
-    for data_id, name in ((HELPER_ONE, "Assistant de test"), (HELPER_TWO, "Apprenti de test")):
-        pack["items"].append(
-            {
-                "data_id": data_id,
-                "name": name,
-                "kind": "helper",
-                "village": "home",
-                "lane": "none",
-                "category": "helper",
-                "tags": [],
-                "max_count_by_th": {"1": 1},
-            }
-        )
     return pack
 
 
@@ -243,18 +220,14 @@ def running_job(data_id: int, level: int, finish_at: int) -> dict[str, Any]:
 def export_doc(
     buildings: Sequence[dict[str, Any]],
     heroes: Sequence[dict[str, Any]],
-    helpers: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
-    doc: dict[str, Any] = {
+    return {
         "tag": TAG,
         "timestamp": EXPORTED_AT,
         "buildings": [dict(b) for b in buildings],
         "units": [{"data": PACK_TROOP, "lvl": 1}],
         "heroes": [dict(h) for h in heroes],
     }
-    if helpers:
-        doc["helpers"] = [dict(h) for h in helpers]
-    return doc
 
 
 def main_export() -> dict[str, Any]:
@@ -268,7 +241,6 @@ def main_export() -> dict[str, Any]:
             running_job(PACK_CANNON, 2, CANNON_END),
         ],
         [running_job(PACK_HERO, 1, HERO_END)],
-        [{"data": HELPER_ONE, "lvl": 1}, {"data": HELPER_TWO, "lvl": 2}],
     )
 
 
@@ -281,7 +253,6 @@ MAIN_ITEMS = {
     "book_of_fighting": 0,
     "builder_potion": 1,
     "research_potion": 1,
-    "rune_of_gold": 1,
 }
 
 
@@ -387,10 +358,6 @@ def compare_gems(v: Village) -> dict[str, Any]:
     assert response.status_code == 200, response.text
     answer: dict[str, Any] = response.json()
     check_answer(v, answer)
-    helpers = answer["helpers"]
-    assert helpers["status"] in ("ok", "unsupported"), helpers
-    check_reasons(helpers)
-    assert isinstance(helpers["options"], list), helpers
     return answer
 
 
@@ -517,7 +484,7 @@ def test_both_routes_are_documented(main: Village) -> None:
 
 def test_every_comparison_is_a_ranking_with_a_keep_option_and_its_proof(main: Village) -> None:
     plan = latest(main)
-    for item in ("book_of_building", "builder_potion", "research_potion", "rune_of_gold"):
+    for item in ("book_of_building", "builder_potion", "research_potion"):
         answer = compare_item(main, item)
         assert answer["status"] == "ok", (item, answer)
         assert uses(answer), (item, answer)
@@ -673,10 +640,10 @@ def test_an_item_of_quantity_zero_is_unavailable(main: Village) -> None:
     assert uses(answer) == []
 
 
-def test_without_their_rules_potions_gems_and_helpers_are_unsupported(tmp_path: Path) -> None:
+def test_without_their_rules_potions_and_gems_are_unsupported(tmp_path: Path) -> None:
     pack = main_pack()
     pack["pack_id"] = "fictional-test-pack-advisor-bare"
-    for key in ("builder_potion", "gem_finish", "helper_upgrade"):
+    for key in ("builder_potion", "gem_finish"):
         del pack["rules"][key]
     v = village(
         tmp_path,
@@ -695,16 +662,13 @@ def test_without_their_rules_potions_gems_and_helpers_are_unsupported(tmp_path: 
     gems = compare_gems(v)
     assert gems["status"] == "unsupported", gems
     assert uses(gems, "gem_finish") == []
-    assert gems["helpers"]["status"] == "unsupported", gems["helpers"]
-    assert gems["helpers"]["reasons"], gems["helpers"]
-    assert gems["helpers"]["options"] == [], gems["helpers"]
 
     # The research potion keeps its rule in that pack: it is still compared.
     research = compare_item(v, "research_potion")
     assert research["status"] == "ok", research
 
 
-# --------------------------------------------------------------------------- gems and helpers
+# --------------------------------------------------------------------------- gems
 
 
 def test_gems_compare_keeping_them_with_finishing_each_running_job(main: Village) -> None:
@@ -729,18 +693,3 @@ def test_gems_compare_keeping_them_with_finishing_each_running_job(main: Village
         assert at_now[HERO_TASK] == 120
     if CANNON_TASK in at_now:
         assert at_now[CANNON_TASK] == 7
-
-
-def test_helpers_are_compared_from_their_imported_level_by_the_pack_rule(main: Village) -> None:
-    helpers = compare_gems(main)["helpers"]
-    assert helpers["status"] == "ok", helpers
-    rows = helpers["options"]
-    # Helper one is level 1: the rule prices level 2. Helper two is level 2: no row for level 3.
-    assert [(row["data_id"], row["from_level"], row["to_level"]) for row in rows] == [
-        (HELPER_ONE, 1, 2)
-    ], rows
-    row = rows[0]
-    assert row["cost"] == {"gems": 75}, row
-    assert row["score_delta"] is None or isinstance(row["score_delta"], int | float), row
-    assert isinstance(row["consequences"], list), row
-    check_reliability(row["reliability"])
