@@ -246,14 +246,12 @@ def task(
     hours: float,
     value: float | None = None,
     lane: str = "builder",
-    cost: Mapping[str, int] | None = None,
     requires: Iterable[str] = (),
 ) -> Any:
     return support().make_task(
         task_id,
         lane=lane,
         duration_s=round(hours * HOUR),
-        cost=dict(cost) if cost is not None else {"gold": 10},
         requires=tuple(requires),
         value=value,
     )
@@ -270,14 +268,12 @@ def problem(
     lanes: Mapping[str, int] | None = None,
     sleep: Sequence[tuple[int, int]] = (),
     policy: Any = None,
-    initial: Mapping[str, int] | None = None,
-    cap: Mapping[str, int] | None = None,
-    income: Mapping[str, int] | None = None,
     frozen: Sequence[Any] = (),
     modifiers: Sequence[Any] = (),
     hours: int = 24,
 ) -> Any:
-    """A problem where funds are plentiful unless the test says otherwise."""
+    """A hand-built problem: lanes, tasks, calendar, policy, frozen jobs and modifiers (T08: no
+    resource)."""
     m = model()
     helpers = support()
     return helpers.make_problem(
@@ -286,11 +282,6 @@ def problem(
         lanes=dict(lanes or {"builder": 1}),
         tasks=tuple(tasks),
         frozen=tuple(frozen),
-        resources=m.ResourceModel(
-            initial=dict(initial if initial is not None else {"gold": 10**7, "elixir": 10**7}),
-            cap=dict(cap or {}),
-            income_per_hour=dict(income or {}),
-        ),
         calendar=helpers.make_calendar(sleep=sleep),
         policy=policy if policy is not None else m.Policy(mode="progress"),
         modifiers=tuple(modifiers),
@@ -301,42 +292,37 @@ def policy(mode: str, **options: Any) -> Any:
     return model().Policy(mode=mode, **options)
 
 
-def modifier(start: int, end: int, *, duration_pct: int = 100, cost_pct: int = 100) -> Any:
-    return model().Modifier(
-        start=start, end=end, lane="builder", duration_pct=duration_pct, cost_pct=cost_pct
-    )
+def modifier(start: int, end: int, *, duration_pct: int = 100) -> Any:
+    return model().Modifier(start=start, end=end, lane="builder", duration_pct=duration_pct)
 
 
 def frozen_job(task_id: str, lane: str, slot: int, start: int, end: int) -> Any:
     return model().FrozenJob(task_id=task_id, lane=lane, lane_slot=slot, start=start, end=end)
 
 
-EXACT_A = "1001:0:2"  # builder, 1 h, value 2, 1000 gold
-EXACT_B = "1001:0:3"  # builder, 2 h, value 3, 1500 gold, requires A
-EXACT_C = "1002:0:2"  # builder, 1 h, value 1, 500 gold
-EXACT_L = "1003:0:2"  # lab, 2 h, value 2, 1000 elixir
+EXACT_A = "1001:0:2"  # builder, 1 h, value 2
+EXACT_B = "1001:0:3"  # builder, 2 h, value 3, requires A
+EXACT_C = "1002:0:2"  # builder, 1 h, value 1
+EXACT_L = "1003:0:2"  # lab, 2 h, value 2
 EXACT_SLEEP = (NOW + 4 * HOUR, NOW + 5 * HOUR)
 
 
 def exact() -> Any:
     """Grid-aligned, strict, one builder and one lab: the optimum is enumerated in the test.
 
-    Durations and the 8 h horizon are multiples of 300 s, values are integers, the hourly incomes
-    are multiples of 12, and a one-hour sleep window at +4 h makes the end rule bite.
+    Durations and the 8 h horizon are multiples of 300 s, values are integers, and a one-hour
+    sleep window at +4 h makes the end rule bite.
     """
     return problem(
         (
-            task(EXACT_A, hours=1, value=2.0, cost={"gold": 1000}),
-            task(EXACT_B, hours=2, value=3.0, cost={"gold": 1500}, requires=(EXACT_A,)),
-            task(EXACT_C, hours=1, value=1.0, cost={"gold": 500}),
-            task(EXACT_L, hours=2, value=2.0, lane="lab", cost={"elixir": 1000}),
+            task(EXACT_A, hours=1, value=2.0),
+            task(EXACT_B, hours=2, value=3.0, requires=(EXACT_A,)),
+            task(EXACT_C, hours=1, value=1.0),
+            task(EXACT_L, hours=2, value=2.0, lane="lab"),
         ),
         lanes={"builder": 1, "lab": 1},
         sleep=[EXACT_SLEEP],
         policy=policy("strict"),
-        initial={"gold": 1500, "elixir": 2000},
-        cap={"gold": 5000, "elixir": 5000},
-        income={"gold": 1200, "elixir": 0},
         hours=8,
     )
 
@@ -366,46 +352,23 @@ def modifier_duration() -> Any:
     )
 
 
-PRICEY = "1001:0:2"  # 1000 gold, 600 in stock, no income: affordable only at half price
-
-
-def modifier_cost() -> Any:
-    """One builder, cost_pct 50 for the first two hours; the task is fundable only then."""
-    return problem(
-        (task(PRICEY, hours=1, value=1.0, cost={"gold": 1000}),),
-        modifiers=[modifier(*MOD_WINDOW, cost_pct=50)],
-        initial={"gold": 600},
-        cap={"gold": 5000},
-        income={"gold": 0},
-    )
-
-
 def overflow() -> Any:
-    """900 gold of 1000, 1200 an hour, asleep one hour: the cap is reached before any start."""
+    """Two 1 h tasks, asleep the first hour (before T08 the gold also went over its cap)."""
     return problem(
         (
-            task("1001:0:2", hours=1, value=1.0, cost={"gold": 100}),
-            task("1002:0:2", hours=1, value=1.0, cost={"gold": 100}),
+            task("1001:0:2", hours=1, value=1.0),
+            task("1002:0:2", hours=1, value=1.0),
         ),
         sleep=[(NOW, NOW + HOUR)],
-        initial={"gold": 900},
-        cap={"gold": 1000},
-        income={"gold": 1200},
     )
 
 
 def capped_strict() -> Any:
-    """One builder, strict policy with nights, a small cap: spill and sleep rules together."""
+    """One builder, strict policy with nights (before T08 a small cap made it spill too)."""
     return problem(
-        tuple(
-            task(f"{1001 + i}:0:2", hours=i + 1, value=float(i + 1), cost={"gold": 800 + 200 * i})
-            for i in range(5)
-        ),
+        tuple(task(f"{1001 + i}:0:2", hours=i + 1, value=float(i + 1)) for i in range(5)),
         sleep=nights(3),
         policy=policy("strict"),
-        initial={"gold": 1500},
-        cap={"gold": 2000},
-        income={"gold": 600},
         hours=48,
     )
 
@@ -422,8 +385,8 @@ def strict_frozen() -> Any:
             task("1001:0:2", hours=2, value=2.0),
             task("1002:0:2", hours=3, value=3.0),
             task("1003:0:2", hours=1, value=1.0),
-            task("1004:0:2", hours=2, value=2.0, lane="lab", cost={"elixir": 10}),
-            task("1005:0:2", hours=1, value=1.0, lane="lab", cost={"elixir": 10}),
+            task("1004:0:2", hours=2, value=2.0, lane="lab"),
+            task("1005:0:2", hours=1, value=1.0, lane="lab"),
         ),
         lanes={"builder": 2, "lab": 1},
         sleep=[STRICT_SLEEP],
@@ -471,19 +434,20 @@ def generated(n_tasks: int = 20, *, seed: int = 42, days: int = 10) -> Any:
     while len(tasks) < n_tasks:
         data_id = 1000 + chain
         lane = "lab" if chain % 5 == 0 else "builder"
-        resource = "elixir" if lane == "lab" else "gold"
         previous: str | None = None
         for to_level in (2, 3):
             if len(tasks) >= n_tasks:
                 break
             name = f"{data_id}:0:{to_level}"
             duration_s = 5 * MINUTE * rng.randint(6, 96)  # 30 min to 8 h
+            # A price was drawn here before T08: the draw stays, unused, so that the seed still
+            # gives the same values.
+            rng.randint(5, 50)
             tasks.append(
                 support().make_task(
                     name,
                     lane=lane,
                     duration_s=duration_s,
-                    cost={resource: 100 * rng.randint(5, 50)},
                     requires=() if previous is None else (previous,),
                     value=round(duration_s / HOUR * rng.uniform(0.5, 2.0), 3),
                 )
@@ -494,9 +458,6 @@ def generated(n_tasks: int = 20, *, seed: int = 42, days: int = 10) -> Any:
         tasks,
         lanes={"builder": 2, "lab": 1},
         sleep=nights(days + 1),
-        initial={"gold": 20_000, "elixir": 20_000},
-        cap={"gold": 10**6, "elixir": 10**6},
-        income={"gold": 5000, "elixir": 5000},
         hours=days * 24,
     )
 
@@ -505,7 +466,6 @@ FIXTURES: dict[str, Callable[[], Any]] = {
     "exact": exact,
     "off_grid": off_grid,
     "modifier_duration": modifier_duration,
-    "modifier_cost": modifier_cost,
     "overflow": overflow,
     "capped_strict": capped_strict,
     "strict_frozen": strict_frozen,
@@ -610,7 +570,7 @@ def earliest_grid_start(prob: Any, placed: list[Any], item: Any, lower: int) -> 
     """The first grid instant at or after `lower` where `item` can start after `placed`.
 
     Cheap rules first (calendar, one slot per lane, prerequisites, strict ends), then the simulator
-    judges the funds: the partial plan with the task at that instant must be valid.
+    judges the rest: the partial plan with the task at that instant must be valid.
     """
     calendar, mode = prob.calendar, prob.policy.mode
     ends = {a.task_id: a.end for a in placed}
@@ -638,9 +598,8 @@ def exhaustive_best(prob: Any, weights: Any) -> tuple[float, Any]:
 
     Lanes of capacity one. For a given start order, placing each task at its earliest feasible
     grid instant (not before the previous start) dominates every other placement: the score only
-    rewards earlier ends, an earlier payment never leaves less in stock later (less is lost over the
-    cap), and a lane freed earlier offers a superset of starts. Every plan has a start order, so
-    the maximum over all orders and subsets is the optimum of the grid.
+    rewards earlier ends and a lane freed earlier offers a superset of starts. Every plan has a
+    start order, so the maximum over all orders and subsets is the optimum of the grid.
     """
     assert all(capacity == 1 for capacity in prob.lanes.values())
     best_score, best_plan = score_of(prob, plan_of([]), weights), plan_of([])
@@ -687,7 +646,6 @@ def test_the_small_grid_aligned_instance_reaches_the_enumerated_optimum(
     assert len(prob.tasks) <= 6
     assert (prob.horizon_end - prob.now) % GRID == 0
     assert all(t.duration_s % GRID == 0 and float(t.value).is_integer() for t in prob.tasks)
-    assert all(rate % 12 == 0 for rate in prob.resources.income_per_hour.values())
     weights = objective(value=1.0)
 
     produced = solve("cpsat", prob, weights)
@@ -826,14 +784,6 @@ def test_a_duration_modifier_shortens_the_task_started_in_its_window() -> None:
         assert assignment.end - assignment.start == expected
 
 
-def test_a_cost_modifier_makes_the_task_affordable_in_the_modelled_stock() -> None:
-    prob = modifier_cost()
-    produced = plan_for("cpsat", "modifier_cost")
-    assert_clean(judge(prob, produced))
-    assert "solver_invalid_plan" not in produced.warnings
-    assert MOD_WINDOW[0] <= start_of(produced, PRICEY) < MOD_WINDOW[1]
-
-
 # --------------------------------------------------------------------------- restricted candidates
 
 
@@ -847,19 +797,6 @@ def test_a_restricted_candidate_set_never_claims_optimal_window(solver_spy: Solv
     assert produced.proof.bound is None
     assert produced.proof.gap_abs is None
     scope_words(produced.proof, "restreint")
-
-
-# --------------------------------------------------------------------------- stock cap
-
-
-def test_income_over_the_cap_is_lost_and_never_infeasible() -> None:
-    prob = overflow()
-    produced = plan_for("cpsat", "overflow")
-    result = judge(prob, produced)
-    assert_clean(result)
-    assert metric(result, "tasks_planned") == 2
-    assert metric(result, "spill")["gold"] > 0
-    assert min(a.start for a in produced.assignments) >= NOW + HOUR
 
 
 # --------------------------------------------------------------------------- proof
@@ -994,7 +931,7 @@ def test_strict_cpsat_plan_ends_outside_sleep_and_shares_lanes_with_frozen_jobs(
     )
 
 
-def test_the_capped_strict_fixture_is_valid_with_spill() -> None:
+def test_the_capped_strict_fixture_is_valid() -> None:
     prob = capped_strict()
     produced = plan_for("cpsat", "capped_strict")
     result = judge(prob, produced)

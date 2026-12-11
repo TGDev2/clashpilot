@@ -9,17 +9,12 @@ Shapes that the task text leaves open are fixed here:
 - Model objects are built with keyword arguments only, with the field names of SPEC section 4.
   `ExcludedTask` lives in `clashpilot.planning.model` and exposes at least `data_id`, `to_level`
   and `reason`.
-- `simulate(problem, plan)` returns an object with `valid`, `violations`, `metrics` and
-  `stock_timeline`; `valid` is true exactly when there is no violation. Each violation exposes its
-  code as the attribute `code` (a mapping with the key "code" is accepted too).
+- `simulate(problem, plan)` returns an object with `valid`, `violations` and `metrics`; `valid` is
+  true exactly when there is no violation. Each violation exposes its code as the attribute `code`
+  (a mapping with the key "code" is accepted too).
 - `metrics` is a mapping or an object holding `tasks_completed` (number of planned tasks ending at
-  or before `horizon_end`) and `spill` (the lost excess in whole resource units: one number for
-  all resources, or a mapping resource -> amount).
-- `stock_timeline` is a sequence of `(t, stocks)` pairs ordered by `t`; `stocks` maps each resource
-  to its integer stock in units x 3600 at `t`, after the income and the payments at `t`. It holds a
-  point at `horizon_end`.
-- `effective_duration(problem, task, start)` returns an int and `effective_cost(problem, task,
-  start)` a mapping resource -> int.
+  or before `horizon_end`).
+- `effective_duration(problem, task, start)` returns an int.
 - `MissingInputError` is importable from `clashpilot.planning.compile`; its attribute `missing` is a
   collection of field names (`schedule_profile` or `builders_total`).
 - `compile_problem` gets its first six arguments positionally, in SPEC order, and `target_th` and
@@ -29,8 +24,8 @@ Shapes that the task text leaves open are fixed here:
 - `backend/tests/support/problems.py` is loaded here from its path, whatever makes it importable
   for the other test files.
 - `compile_problem` reads no resource input (stock, income, storage override): the resource parts
-  of this frozen file were removed with the farm mode; a storage cap comes from the pack storage of
-  the exported levels.
+  of this frozen file were removed with the farm mode, and with the engine ledger (T08: the problem
+  is time only); a storage cap comes from the pack storage of the exported levels.
 
 The feature imports are local to the helpers below, so that each guarantee fails on its own for as
 long as the modules do not exist.
@@ -52,7 +47,6 @@ import pytest
 
 HOUR = 3600
 DAY = 24 * HOUR
-UNLIMITED = 10**12
 
 
 def utc(text: str) -> int:
@@ -112,7 +106,6 @@ def task(
     *,
     lane: str = "builder",
     duration_s: int = 600,
-    cost: Mapping[str, int] | None = None,
     requires: Iterable[str] = (),
 ) -> Any:
     data_id, instance, to_level = (int(part) for part in task_id.split(":"))
@@ -123,7 +116,6 @@ def task(
         to_level=to_level,
         lane=lane,
         duration_s=duration_s,
-        cost=dict(cost or {}),
         requires=tuple(requires),
         value=duration_s / HOUR,
         category="defense",
@@ -169,9 +161,6 @@ def problem(
     tasks: Iterable[Any] = (),
     frozen: Iterable[Any] = (),
     lanes: Mapping[str, int] | None = None,
-    initial: Mapping[str, int] | None = None,
-    cap: Mapping[str, int] | None = None,
-    income: Mapping[str, int] | None = None,
     cal: Any = None,
     rules: Any = None,
     modifiers: Iterable[Any] = (),
@@ -179,18 +168,12 @@ def problem(
 ) -> Any:
     """A problem where everything is allowed unless the test says otherwise."""
     m = model()
-    names = ("gold", "elixir")
     return m.Problem(
         now=NOW,
         horizon_end=horizon_end,
         lanes=dict(lanes or {"builder": 1, "lab": 1}),
         tasks=tuple(tasks),
         frozen=tuple(frozen),
-        resources=m.ResourceModel(
-            initial={name: 0 for name in names} | dict(initial or {}),
-            cap={name: UNLIMITED for name in names} | dict(cap or {}),
-            income_per_hour={name: 0 for name in names} | dict(income or {}),
-        ),
         calendar=cal if cal is not None else calendar(),
         policy=rules if rules is not None else policy("progress"),
         modifiers=tuple(modifiers),
@@ -245,17 +228,6 @@ def metric(result: Any, name: str) -> Any:
     return metrics[name] if isinstance(metrics, Mapping) else getattr(metrics, name)
 
 
-def total_spill(result: Any) -> Any:
-    spill = metric(result, "spill")
-    return sum(spill.values()) if isinstance(spill, Mapping) else spill
-
-
-def stock_at(result: Any, t: int, resource: str) -> Any:
-    points = [stocks for when, stocks in result.stock_timeline if when == t]
-    assert points, f"stock_timeline has no point at {t}"
-    return points[-1][resource]
-
-
 # --------------------------------------------------------------------------- model
 
 
@@ -267,24 +239,21 @@ REQUIRED_FIELDS: dict[str, set[str]] = {
         "to_level",
         "lane",
         "duration_s",
-        "cost",
         "requires",
         "value",
         "category",
         "tags",
     },
     "FrozenJob": {"task_id", "lane", "lane_slot", "start", "end", "extra"},
-    "ResourceModel": {"initial", "cap", "income_per_hour"},
     "Policy": {"mode", "tolerance_s", "max_logins_per_day", "login_merge_s"},
     "Goal": {"task_ids"},
-    "Modifier": {"start", "end", "lane", "duration_pct", "cost_pct"},
+    "Modifier": {"start", "end", "lane", "duration_pct"},
     "Problem": {
         "now",
         "horizon_end",
         "lanes",
         "tasks",
         "frozen",
-        "resources",
         "calendar",
         "policy",
         "modifiers",
@@ -326,7 +295,6 @@ def test_model_defaults_follow_the_spec() -> None:
         lanes={"builder": 1},
         tasks=(),
         frozen=(),
-        resources=m.ResourceModel(initial={}, cap={}, income_per_hour={}),
         calendar=calendar(),
         policy=m.Policy(mode="strict"),
     )
@@ -347,7 +315,6 @@ def test_model_defaults_follow_the_spec() -> None:
         to_level=2,
         lane="builder",
         duration_s=60,
-        cost={},
         requires=(),
         value=1.0,
         category="defense",
@@ -432,39 +399,6 @@ def test_a_task_waits_for_the_end_of_a_required_frozen_job(offset: int, late: bo
         assert_violates(result, "precedence")
     else:
         assert_clean(result)
-
-
-GOLD: dict[str, Any] = {
-    "initial": {"gold": 1000},
-    "cap": {"gold": 2000},
-    "income": {"gold": 3600},
-}
-
-
-def test_a_cost_above_the_capped_stock_is_insufficient() -> None:
-    expensive = task("1:0:2", cost={"gold": 2500})
-    result = run(problem(tasks=(expensive,), **GOLD), plan(at(expensive.id, NOW + 1500, 600)))
-    assert_violates(result, "insufficient_funds")
-
-
-def test_a_cost_within_the_stock_is_paid() -> None:
-    affordable = task("1:0:2", cost={"gold": 1500})
-    result = run(problem(tasks=(affordable,), **GOLD), plan(at(affordable.id, NOW + 1800, 600)))
-    assert_clean(result)
-
-
-def test_the_excess_over_the_cap_is_lost_and_counted() -> None:
-    result = run(problem(horizon_end=NOW + HOUR, **GOLD), plan())
-    assert_clean(result)
-    assert total_spill(result) == 2600
-    assert stock_at(result, NOW + HOUR, "gold") == 2000 * HOUR
-
-
-def test_the_stock_is_kept_in_integer_units_times_3600() -> None:
-    prob = problem(initial={"gold": 7}, income={"gold": 1}, horizon_end=NOW + 1800)
-    stock = stock_at(run(prob, plan()), NOW + 1800, "gold")
-    assert isinstance(stock, int)
-    assert stock == 7 * HOUR + 1800
 
 
 SLEEP = (NOW + 4 * HOUR, NOW + 12 * HOUR)
@@ -571,38 +505,18 @@ def test_frozen_jobs_are_never_judged_by_the_start_and_end_rules(
     assert_clean(run(prob, plan()))
 
 
-def test_a_modifier_scales_duration_and_cost_rounding_up_inside_its_period_only() -> None:
+def test_a_modifier_scales_duration_rounding_up_inside_its_period_only() -> None:
     effective_duration = simulator().effective_duration
-    effective_cost = simulator().effective_cost
-    bonus = model().Modifier(
-        start=NOW + HOUR, end=NOW + DAY, lane="builder", duration_pct=50, cost_pct=50
-    )
-    building = task("1:0:2", duration_s=601, cost={"gold": 1001})
-    research = task("2:0:2", lane="lab", duration_s=601, cost={"gold": 1001})
+    bonus = model().Modifier(start=NOW + HOUR, end=NOW + DAY, lane="builder", duration_pct=50)
+    building = task("1:0:2", duration_s=601)
+    research = task("2:0:2", lane="lab", duration_s=601)
     prob = problem(tasks=(building, research), modifiers=(bonus,))
 
     inside = NOW + 2 * HOUR
     assert effective_duration(prob, building, inside) == 301
-    assert dict(effective_cost(prob, building, inside)) == {"gold": 501}
     for outside in (NOW, NOW + DAY + 1):
         assert effective_duration(prob, building, outside) == 601
-        assert dict(effective_cost(prob, building, outside)) == {"gold": 1001}
     assert effective_duration(prob, research, inside) == 601
-    assert dict(effective_cost(prob, research, inside)) == {"gold": 1001}
-
-
-@pytest.mark.parametrize(("cost_pct", "short"), [(50, False), (100, True)])
-def test_the_simulator_pays_the_modified_cost(cost_pct: int, short: bool) -> None:
-    sale = model().Modifier(
-        start=NOW, end=NOW + DAY, lane="builder", duration_pct=100, cost_pct=cost_pct
-    )
-    one = task("1:0:2", cost={"gold": 1800})
-    prob = problem(tasks=(one,), initial={"gold": 1000}, modifiers=(sale,))
-    result = run(prob, plan(at(one.id, NOW + 60, 600)))
-    if short:
-        assert_violates(result, "insufficient_funds")
-    else:
-        assert_clean(result)
 
 
 def test_a_registered_planner_is_called_by_its_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -838,7 +752,6 @@ def test_compile_creates_one_chained_task_per_level_to_reach() -> None:
     assert (cannon.data_id, cannon.instance, cannon.to_level) == (CANNON, 1, 3)
     assert cannon.lane == "builder"
     assert cannon.duration_s == source.duration_s
-    assert dict(cannon.cost) == dict(source.cost)
     assert cannon.category == "defense"
     assert {"splash", "building"} <= set(cannon.tags)
     assert cannon.value == pytest.approx(source.duration_s / HOUR)
@@ -907,7 +820,6 @@ def test_a_missing_instance_starts_at_level_zero_and_waits_for_its_town_hall() -
     found = tasks_by_id(compiled(village((TH, 2, 1), (CANNON, 3, 2)), game, target_th=3))
     first = found[f"{CANNON}:2:1"]
     assert first.duration_s == game.level(CANNON, 1).duration_s
-    assert dict(first.cost) == dict(game.level(CANNON, 1).cost)
     assert f"{TH}:0:3" in first.requires
     assert {f"{CANNON}:2:2", f"{CANNON}:2:3"} <= set(found)
 
@@ -1111,8 +1023,8 @@ def test_manual_events_become_modifiers() -> None:
     prob = compiled(
         village((TH, 1, 1), (CANNON, 1, 1)), simple_pack(), typed=manual(events=[event])
     )
-    wanted = (NOW + HOUR, NOW + 3 * HOUR, "builder", 80, 70)
+    wanted = (NOW + HOUR, NOW + 3 * HOUR, "builder", 80)
     assert any(
-        (bonus.start, bonus.end, bonus.lane, bonus.duration_pct, bonus.cost_pct) == wanted
+        (bonus.start, bonus.end, bonus.lane, bonus.duration_pct) == wanted
         for bonus in prob.modifiers
     )

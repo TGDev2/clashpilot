@@ -110,7 +110,6 @@ OBJECTIVE_FIELDS = (
     "idle",
     "night",
     "logins",
-    "spill",
     "perturbation",
     "preferred",
 )

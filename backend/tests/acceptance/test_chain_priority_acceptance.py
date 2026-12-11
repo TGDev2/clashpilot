@@ -67,7 +67,7 @@ CRITICAL_FLOAT_S = 300
 
 BACKEND = Path(__file__).resolve().parents[2]
 STRATEGIES = BACKEND / "src" / "clashpilot" / "planning" / "strategies.json"
-STRATEGIES_SHA256 = "503be85f5b2b6b0d06fcdefbe14e533014ff0d6acda2d43bcad386c1faa72cc9"
+STRATEGIES_SHA256 = "930b9256fa2946caec8b35b28ee5df3f793a99d7b737eed6fc0ac2c5af87541c"
 
 NOW = 1_795_766_400  # 2026-11-27T08:00:00Z
 EXPORTED_AT = NOW - HOUR
@@ -114,7 +114,6 @@ OBJECTIVE_FIELDS = (
     "idle",
     "night",
     "logins",
-    "spill",
     "perturbation",
     "preferred",
 )

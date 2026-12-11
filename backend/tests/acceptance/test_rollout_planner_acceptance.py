@@ -138,14 +138,12 @@ def task(
     hours: float,
     value: float | None = None,
     lane: str = "builder",
-    cost: Mapping[str, int] | None = None,
     requires: Iterable[str] = (),
 ) -> Any:
     return support().make_task(
         task_id,
         lane=lane,
         duration_s=int(hours * HOUR),
-        cost=dict(cost) if cost is not None else {"gold": 10},
         requires=tuple(requires),
         value=value,
     )
@@ -163,12 +161,9 @@ def problem(
     sleep: Sequence[tuple[int, int]] = (),
     preferred: Sequence[tuple[int, int]] = (),
     policy: Any = None,
-    initial: Mapping[str, int] | None = None,
-    cap: Mapping[str, int] | None = None,
-    income: Mapping[str, int] | None = None,
     days: int = 1,
 ) -> Any:
-    """A problem where funds are plentiful unless the test says otherwise."""
+    """A hand-built problem: lanes, tasks, calendar and policy (T08: no resource)."""
     m = model()
     helpers = support()
     return helpers.make_problem(
@@ -177,11 +172,6 @@ def problem(
         lanes=dict(lanes or {"builder": 1}),
         tasks=tuple(tasks),
         frozen=(),
-        resources=m.ResourceModel(
-            initial=dict(initial if initial is not None else {"gold": 10**7, "elixir": 10**7}),
-            cap=dict(cap or {}),
-            income_per_hour=dict(income or {}),
-        ),
         calendar=helpers.make_calendar(sleep=sleep, preferred=preferred),
         policy=policy if policy is not None else m.Policy(mode="progress"),
     )
@@ -204,23 +194,6 @@ def greedy_trap() -> Any:
             task(TRAP_KEY, hours=1, value=1.0),
             task(TRAP_UNLOCKED, hours=1, value=50.0, requires=(TRAP_KEY,)),
         )
-    )
-
-
-CHEAP = "1001:0:2"  # 1 h, value 1, costs 100 gold
-PRICEY = "1002:0:2"  # 1 h, value 3, costs 1500 gold
-
-
-def income_race(rate: int) -> Any:
-    """One builder, 1000 gold in stock: the pricey task is fundable after 500 / rate hours."""
-    return problem(
-        (
-            task(CHEAP, hours=1, value=1.0, cost={"gold": 100}),
-            task(PRICEY, hours=1, value=3.0, cost={"gold": 1500}),
-        ),
-        initial={"gold": 1000},
-        cap={"gold": 10**9},
-        income={"gold": rate},
     )
 
 
@@ -265,8 +238,7 @@ TWENTY = tuple(f"{1000 + index}:0:2" for index in range(20))
 def twenty_tasks(mode: str = "progress", **options: Any) -> Any:
     """Two builders, 21 days with nights, twenty tasks of 30 min to 2 h."""
     tasks = tuple(
-        task(name, hours=(30 + 5 * ((index * 7) % 19)) / 60, cost={"gold": 100})
-        for index, name in enumerate(TWENTY)
+        task(name, hours=(30 + 5 * ((index * 7) % 19)) / 60) for index, name in enumerate(TWENTY)
     )
     return problem(
         tasks,
@@ -320,17 +292,18 @@ def generated(builders: int, *, seed: int = 42, chains: int = 20, days: int = 30
     for chain in range(chains):
         data_id = 1000 + chain
         lane = "lab" if chain % 5 == 0 else "builder"
-        resource = "elixir" if lane == "lab" else "gold"
         previous: str | None = None
         for to_level in (2, 3):
             name = f"{data_id}:0:{to_level}"
             duration_s = 5 * MINUTE * rng.randint(6, 96)  # 30 min to 8 h
+            # A price was drawn here before T08: the draw stays, unused, so that the seed still
+            # gives the same values.
+            rng.randint(5, 50)
             tasks.append(
                 support().make_task(
                     name,
                     lane=lane,
                     duration_s=duration_s,
-                    cost={resource: 100 * rng.randint(5, 50)},
                     requires=() if previous is None else (previous,),
                     value=round(duration_s / HOUR * rng.uniform(0.5, 2.0), 3),
                 )
@@ -340,17 +313,12 @@ def generated(builders: int, *, seed: int = 42, chains: int = 20, days: int = 30
         tasks,
         lanes={"builder": builders, "lab": 1},
         sleep=nights(days + 1),
-        initial={"gold": 20_000, "elixir": 20_000},
-        cap={"gold": 10**6, "elixir": 10**6},
-        income={"gold": 5000, "elixir": 5000},
         days=days,
     )
 
 
 FIXTURES: dict[str, Callable[[], Any]] = {
     "greedy_trap": greedy_trap,
-    "income_low": functools.partial(income_race, 100),
-    "income_high": functools.partial(income_race, 10_000),
     "sleep_early": functools.partial(sleep_race, 5),
     "sleep_late": functools.partial(sleep_race, 6),
     "sleep_single": sleep_single,
@@ -592,13 +560,6 @@ def test_a_decision_where_waiting_is_possible_lists_the_wait_candidate(name: str
 
 
 # --------------------------------------------------------------------------- metamorphic
-
-
-def test_the_income_decides_which_task_starts_first() -> None:
-    low = plan_for("rollout", "income_low")
-    high = plan_for("rollout", "income_high")
-    assert start_of(low, CHEAP) < start_of(low, PRICEY)
-    assert start_of(high, PRICEY) < start_of(high, CHEAP)
 
 
 def test_moving_the_night_reverses_the_order() -> None:

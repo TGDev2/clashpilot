@@ -126,7 +126,6 @@ NEW_OBJECTIVE = {
     "idle": 1.0,
     "night": 0.5,
     "logins": 0.2,
-    "spill": 0.0,
     "perturbation": 0.0,
     "preferred": 0.0,
 }

@@ -23,9 +23,10 @@ Shapes that the task text leaves open are fixed here:
   export (lane read from the pack, so a running research or a home job does not count), at
   least 1. Its `resources` keep the seven home resources only (frozen E09 test).
 - The builder base capacity never reads `builders_total` nor the builder huts.
-- Resources of a village: those its pack items cost or store. The builder problem holds no `gold`
-  nor `elixir` in its storage caps. The plan reads no resource input (stock, income, storage
-  override): those parts of the frozen tests were removed with the farm mode.
+- Resources of a village: those its pack items cost or store. The plan reads no resource input
+  (stock, income, storage override): those parts of the frozen tests were removed with the farm
+  mode. Since T08 a problem holds no resource, cost nor `cost_pct` at all: the golden file lost
+  those keys and the storage-cap and cost assertions were removed.
 
 Fictional data only (ADR-2): the pack `fixtures/packs/fictional_pack_builder_base.json` and the
 export `fixtures/exports/fictional_export_builder_base.json` (exported at `NOW - 1 h`). The home
@@ -308,14 +309,6 @@ def golden_cases() -> dict[str, dict[str, Any]]:
     }
 
 
-def without_resource_inputs(golden: dict[str, Any]) -> dict[str, Any]:
-    """The golden problem without the stock and income the plan no longer reads."""
-    out = copy.deepcopy(golden)
-    for key in ("initial", "income_per_hour"):
-        del out["resources"][key]
-    return out
-
-
 def compile_case(case: Mapping[str, Any], **base: Any) -> Any:
     from clashpilot.ingest.state import ManualState
 
@@ -387,33 +380,23 @@ def test_builder_problem_holds_only_the_builder_village() -> None:
     assert frozen_facts(problem) == BUILDER_FROZEN
 
 
-def test_builder_problem_holds_only_builder_storage_and_resources() -> None:
-    problem = builder_problem()
-    resources = problem.resources
-
-    assert dict(resources.cap) == {"builder_gold": 100_000, "builder_elixir": 100_000}
-    for one in problem.tasks:
-        assert set(one.cost) <= BUILDER_RESOURCES, one.id
-
-
 def test_home_problem_keeps_the_home_village_only() -> None:
     for problem in (compile_village(), compile_village(base="home")):
         assert data_ids(problem) <= HOME_IDS
         assert frozen_facts(problem) == {(task(HOME_CANNON, 2), "builder", EXPORTED_AT + DAY)}
-        assert dict(problem.resources.cap) == {"gold": 100_000, "elixir": 100_000}
         assert problem.lanes["builder"] == 2  # the two home huts
 
 
 @pytest.mark.parametrize("name", ["builder_base_fixture", "critical_fixture"])
 def test_home_problem_without_base_is_unchanged(name: str) -> None:
-    golden = without_resource_inputs(json.loads(GOLDEN.read_text(encoding="utf-8"))[name])
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))[name]
 
     assert_matches(plain(compile_case(golden_cases()[name])), golden)
 
 
 @pytest.mark.parametrize("name", ["builder_base_fixture", "critical_fixture"])
 def test_home_base_is_the_default(name: str) -> None:
-    golden = without_resource_inputs(json.loads(GOLDEN.read_text(encoding="utf-8"))[name])
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))[name]
     case = golden_cases()[name]
 
     home = compile_case(case, base="home")

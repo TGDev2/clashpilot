@@ -67,7 +67,7 @@ CRITICAL_PACK = FIXTURES / "packs" / "fictional_pack_critical.json"
 CRITICAL_EXPORT = FIXTURES / "exports" / "fictional_export_critical.json"
 STRATEGIES_FILE = BACKEND / "src" / "clashpilot" / "planning" / "strategies.json"
 # SHA-256 of the canonical JSON (sorted keys, no spaces) of strategies.json before E29.
-STRATEGIES_DIGEST = "503be85f5b2b6b0d06fcdefbe14e533014ff0d6acda2d43bcad386c1faa72cc9"
+STRATEGIES_DIGEST = "930b9256fa2946caec8b35b28ee5df3f793a99d7b737eed6fc0ac2c5af87541c"
 
 NOW = 1_795_766_400  # 2026-11-27T08:00:00Z
 EXPORTED_AT = NOW - HOUR
