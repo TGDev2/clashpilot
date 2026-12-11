@@ -200,7 +200,7 @@ export interface paths {
         put?: never;
         /**
          * Post Gems Compare
-         * @description Rank keeping the gems against finishing each running job; price the helpers' upgrades.
+         * @description Rank keeping the gems against finishing each running job with them.
          */
         post: operations["post_gems_compare_api_villages__village_id__gems_compare_post"];
         delete?: never;
@@ -757,13 +757,9 @@ export interface components {
         };
         /**
          * ConsequenceOut
-         * @description `job_shortened` carries the job and its two ends, `resource_filled` the two stocks.
+         * @description `job_shortened` carries the job and its two ends.
          */
         ConsequenceOut: {
-            /** After */
-            after?: number | null;
-            /** Before */
-            before?: number | null;
             /** Code */
             code: string;
             /** End After */
@@ -772,8 +768,6 @@ export interface components {
             end_before?: number | null;
             /** Message */
             message: string;
-            /** Resource */
-            resource?: string | null;
             /** Task Id */
             task_id?: string | null;
         };
@@ -1015,24 +1009,6 @@ export interface components {
             /** Profile */
             profile?: ("fast" | "repro") | null;
         };
-        /** GemsComparisonOut */
-        GemsComparisonOut: {
-            helpers: components["schemas"]["HelpersOut"];
-            /** Options */
-            options: components["schemas"]["OptionOut"][];
-            proof: components["schemas"]["ProofOut"] | null;
-            /** Reasons */
-            reasons: components["schemas"]["ReasonOut"][];
-            /** Reference Plan Id */
-            reference_plan_id: number;
-            /** Scope */
-            scope: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "unsupported" | "unavailable";
-        };
         /**
          * GoalRef
          * @description Reach `level` on the item `data_id`.
@@ -1047,39 +1023,6 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /**
-         * HelperOptionOut
-         * @description An upgrade priced by `helper_upgrade`; its effect has no rule, so no score.
-         */
-        HelperOptionOut: {
-            /** Consequences */
-            consequences: components["schemas"]["ConsequenceOut"][];
-            /** Cost */
-            cost: {
-                [key: string]: number;
-            };
-            /** Data Id */
-            data_id: number;
-            /** From Level */
-            from_level: number;
-            reliability: components["schemas"]["Reliability"];
-            /** Score Delta */
-            score_delta: number | null;
-            /** To Level */
-            to_level: number;
-        };
-        /** HelpersOut */
-        HelpersOut: {
-            /** Options */
-            options: components["schemas"]["HelperOptionOut"][];
-            /** Reasons */
-            reasons: components["schemas"]["ReasonOut"][];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "unsupported";
         };
         /** HeroLevelOut */
         HeroLevelOut: {
@@ -1127,7 +1070,7 @@ export interface components {
         };
         /**
          * ItemUsedIn
-         * @description `task_id`: the started job of a book, null for a potion or a rune.
+         * @description `task_id`: the started job of a book, null for a potion.
          */
         ItemUsedIn: {
             /** At */
@@ -1423,10 +1366,6 @@ export interface components {
             /** Plan Id */
             plan_id: number;
             proof?: components["schemas"]["ProofOut"] | null;
-            /** Remaining Cost */
-            remaining_cost?: {
-                [key: string]: number;
-            } | null;
             /** Value Gained */
             value_gained?: number | null;
         };
@@ -1729,28 +1668,6 @@ export interface components {
             /** Until */
             until: number;
         };
-        /**
-         * ResourcesCorrectedIn
-         * @description `resources`: whole units observed at `at`.
-         */
-        ResourcesCorrectedIn: {
-            /** At */
-            at?: number | null;
-            /**
-             * Dry Run
-             * @default false
-             */
-            dry_run: boolean;
-            /** Resources */
-            resources: {
-                [key: string]: number;
-            };
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "resources_corrected";
-        };
         /** RunningJobOut */
         RunningJobOut: {
             /** Data Id */
@@ -1784,10 +1701,6 @@ export interface components {
             /** Name */
             name: string;
             proof?: components["schemas"]["ProofOut"] | null;
-            /** Remaining Cost */
-            remaining_cost?: {
-                [key: string]: number;
-            } | null;
             /** Scenario Id */
             scenario_id: number;
             /**
@@ -2755,7 +2668,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GemsComparisonOut"];
+                    "application/json": components["schemas"]["ComparisonOut"];
                 };
             };
             /** @description Code village_not_found or no_plan. */
@@ -3157,7 +3070,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TaskStartedIn"] | components["schemas"]["TaskFinishedIn"] | components["schemas"]["PriorityChangedIn"] | components["schemas"]["ItemUsedIn"] | components["schemas"]["ResourcesCorrectedIn"] | components["schemas"]["ScheduleChangedIn"] | components["schemas"]["GameDataUpdatedIn"] | components["schemas"]["SnapshotImportedIn"];
+                "application/json": components["schemas"]["TaskStartedIn"] | components["schemas"]["TaskFinishedIn"] | components["schemas"]["PriorityChangedIn"] | components["schemas"]["ItemUsedIn"] | components["schemas"]["ScheduleChangedIn"] | components["schemas"]["GameDataUpdatedIn"] | components["schemas"]["SnapshotImportedIn"];
             };
         };
         responses: {
