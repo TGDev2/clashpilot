@@ -22,7 +22,7 @@ Shapes that the task text leaves open are fixed here:
 - "Exactly as today" is read from the answers the code of `main` gave before E32 on this village
   (`TODAY_*` below, engine `rollout`, profile `repro`), and from the home answers, which stay the
   same once a builder base plan is stored.
-- The forecast (`plan_id`), the scenarios (`plan_id`) and the item advisor (`reference_plan_id`)
+- The scenarios (`plan_id`) and the item advisor (`reference_plan_id`)
   read the latest plan of base `home`: with only a builder base plan, they answer 404 `no_plan`.
 
 Fictional data only (ADR-2): the pack `fixtures/packs/fictional_pack_builder_base.json` and the
@@ -615,7 +615,6 @@ def home_answers(v: Village) -> dict[str, Any]:
         "journal": journal(v),
         "critical-path": ok(v.client.get(url("/critical-path"))),
         "town-hall/compare": ok(v.client.post(url("/town-hall/compare"), json=ENGINE)),
-        "forecast": ok(v.client.get(url("/forecast"))),
         "items/compare": ok(
             v.client.post(url("/items/compare"), json={"item": "book_of_building", **ENGINE})
         ),
@@ -843,15 +842,12 @@ def test_composition_first_puts_the_composition_first_on_the_star_laboratory(
         assert plan_data_ids(plan) <= BUILDER_IDS
 
 
-# ================================================== 6. forecast, scenarios and items stay home
+# ================================================== 6. scenarios and items stay home
 
 
-def test_forecast_scenarios_and_items_read_the_latest_home_plan(v: Village) -> None:
+def test_scenarios_and_items_read_the_latest_home_plan(v: Village) -> None:
     home = post_plan(v, ENGINE)
     post_plan(v, BUILDER)
-
-    forecast = ok(v.client.get(url("/forecast")))
-    assert forecast["plan_id"] == home["plan_id"]
 
     scenario = ok(
         v.client.post(
@@ -874,11 +870,10 @@ def test_forecast_scenarios_and_items_read_the_latest_home_plan(v: Village) -> N
     assert gems["reference_plan_id"] == home["plan_id"]
 
 
-def test_with_only_a_builder_plan_forecast_scenarios_and_items_have_no_plan(v: Village) -> None:
+def test_with_only_a_builder_plan_scenarios_and_items_have_no_plan(v: Village) -> None:
     post_plan(v, BUILDER)
 
     responses: Sequence[tuple[str, Any]] = (
-        ("forecast", v.client.get(url("/forecast"))),
         (
             "scenarios",
             v.client.post(

@@ -18,7 +18,7 @@ strategy's at every computation. A `priority_changed` still wins over the strate
 
 The `critical_path` option (E24, ADR-CP2), orthogonal to the strategy, raises the task values by
 their criticality after the strategy (`critical.prioritize_critical`); it is stored with the
-params, so a replanning, a scenario and a forecast apply it again. `input_hash` covers it.
+params, so a replanning and a scenario apply it again. `input_hash` covers it.
 
 Two more options of ADR-CP5 (E29) work the same way: `town_hall_skip_lanes` (the town hall of
 `town_hall_last` does not wait for those lanes, and `critical_path` gives their tasks no float) and
@@ -26,7 +26,7 @@ Two more options of ADR-CP5 (E29) work the same way: `town_hall_skip_lanes` (the
 composition order wins on its lanes while the other lanes keep their criticality).
 
 A plan belongs to one village (E32, ADR-BB3): `PlanParams.base` (`"home"` by default, or
-`"builder"`) is stored with the params, so a replanning, a scenario, a forecast and the town hall
+`"builder"`) is stored with the params, so a replanning, a scenario and the town hall
 comparator compile the plan's own village again. `input_hash` covers it when it is `"builder"`.
 
 `PlanParams.farm_mode` (E34, ADR-F1) is `"tracked"` by default; under `"on_demand"` the problem

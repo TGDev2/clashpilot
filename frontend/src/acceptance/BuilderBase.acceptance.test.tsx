@@ -28,7 +28,7 @@
  * - The `lab` lane is the "Labo des étoiles" (card, `/hdv`, alerts, Gantt, checkboxes of
  *   `/strategie`). Neither "Hôtel de Ville" nor "laboratoire" is written on those pages.
  *
- * `/ressources`, `/scenarios` and `/objets` with "Base des ouvriers" say "Disponible pour le village
+ * `/scenarios` and `/objets` with "Base des ouvriers" say "Disponible pour le village
  * principal seulement" and send no request at all.
  *
  * Manual input (`#saisie` of `/importer`, whatever the selector)
@@ -956,7 +956,6 @@ describe("labels of the builder base", () => {
 // ------------------------------------------------------------------- pages of the home village
 
 describe.each([
-  ["/ressources", /^Ressources$/],
   ["/scenarios", /^Scénarios$/],
   ["/objets", /^Objets magiques$/],
 ])("%s, for the home village only", (route, title) => {

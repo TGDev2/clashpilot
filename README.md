@@ -86,7 +86,7 @@ son or et son élixir ne sont pas partagés.
 
 Limites :
 
-- les pages Ressources, Scénarios et Objets magiques sont disponibles pour le village principal
+- les pages Scénarios et Objets magiques sont disponibles pour le village principal
   seulement ;
 - les rappels et l'export vers l'agenda (`.ics`) suivent le plan du village principal ;
 - sur le tableau de bord, les stocks et le nombre de constructeurs restent ceux du village

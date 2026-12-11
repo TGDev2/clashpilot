@@ -570,7 +570,7 @@ def test_a_builder_wall_level_without_cost_is_skipped_and_cited(tree: Path) -> N
     assert is_cited(skipped, WALL, 2)
 
 
-def test_compiling_the_builder_base_leaves_the_walls_to_the_wall_sink() -> None:
+def test_compiling_the_builder_base_excludes_the_walls_as_instant_upgrades() -> None:
     from clashpilot.ingest.export import parse_export
     from clashpilot.ingest.state import ManualState
     from clashpilot.planning.compile import compile_problem
@@ -612,7 +612,7 @@ def test_compiling_the_builder_base_leaves_the_walls_to_the_wall_sink() -> None:
     )
 
     walls = [one for one in problem.excluded if one.data_id == WALL and one.to_level in (2, 3)]
-    assert {one.reason for one in walls} == {"wall_sink"}
+    assert {one.reason for one in walls} == {"instant_upgrade"}
     assert sum(one.to_level == 2 for one in walls) >= 3
     assert sum(one.to_level == 3 for one in walls) >= 3
     lanes = {task.data_id: task.lane for task in problem.tasks}

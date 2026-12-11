@@ -237,7 +237,7 @@ def base_inputs(
     request: Request, village_id: str, base: Village = "home"
 ) -> tuple[PlanInputs, store.StoredPlan, bool]:
     """The inputs of the village and its latest plan of `base` (the main village by default: the
-    scenarios, the forecast and the item advisor stay there, E32), and whether that plan is on the
+    scenarios and the item advisor stay there, E32), and whether that plan is on the
     latest export."""
     with open_db(_data_dir(request)) as connection:
         found = store.latest_snapshot_row(connection, village_id)

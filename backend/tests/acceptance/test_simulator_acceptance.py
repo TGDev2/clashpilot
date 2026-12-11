@@ -946,7 +946,13 @@ def test_unplannable_levels_are_excluded_with_their_reason() -> None:
         items=[
             item(GAP),
             item(BIG),
-            item(WALL, kind="wall", category="wall", max_count={"1": 4}),
+            item(
+                WALL,
+                kind="wall",
+                category="wall",
+                tags=("instant_upgrade",),
+                max_count={"1": 4},
+            ),
             item(
                 GEAR,
                 kind="equipment",
@@ -962,7 +968,7 @@ def test_unplannable_levels_are_excluded_with_their_reason() -> None:
             row(GAP, 4),
             row(BIG, 1),
             row(BIG, 2, cost={"gold": 10**9}),
-            *(row(WALL, lvl) for lvl in (1, 2, 3)),
+            *(row(WALL, lvl, duration=0) for lvl in (1, 2, 3)),
             *(row(GEAR, lvl, duration=0, cost={"shiny_ore": 50 * lvl}) for lvl in (1, 2)),
         ],
     )
@@ -974,8 +980,8 @@ def test_unplannable_levels_are_excluded_with_their_reason() -> None:
     assert (GAP, 4, "missing_pack_row") in reasons
     assert not any(one.data_id == GAP and one.to_level >= 3 for one in prob.tasks)
     assert (BIG, 2, "exceeds_storage") in reasons
-    assert (WALL, 2, "wall_sink") in reasons
-    assert {reason for data_id, _, reason in reasons if data_id == WALL} == {"wall_sink"}
+    assert (WALL, 2, "instant_upgrade") in reasons
+    assert {reason for data_id, _, reason in reasons if data_id == WALL} == {"instant_upgrade"}
     assert (GEAR, 2, "instant_upgrade") in reasons
     assert not any(one.data_id in (BIG, WALL, GEAR) for one in prob.tasks)
 

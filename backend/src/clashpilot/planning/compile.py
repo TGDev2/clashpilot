@@ -65,7 +65,6 @@ SINGLE_LANES = {"lab": "laboratory", "pet_house": "pet_house", "blacksmith": "bl
 
 MISSING_PACK_ROW = "missing_pack_row"
 EXCEEDS_STORAGE = "exceeds_storage"
-WALL_SINK = "wall_sink"
 INSTANT_UPGRADE = "instant_upgrade"
 MISSING_PREREQUISITE = "missing_prerequisite"
 HORIZON_LIMIT = "horizon_limit"
@@ -406,8 +405,6 @@ def _reason(item: Item, row: LevelRow | None, caps: Mapping[str, int]) -> str | 
         return MISSING_PACK_ROW
     if any(resource in caps and amount > caps[resource] for resource, amount in row.cost.items()):
         return EXCEEDS_STORAGE
-    if item.kind == "wall":
-        return WALL_SINK
     if INSTANT_UPGRADE_TAG in item.tags:
         return INSTANT_UPGRADE
     return None

@@ -17,7 +17,6 @@ from clashpilot.api.errors import error_detail, register_error_handlers
 from clashpilot.api.routers import (
     calendar,
     critical,
-    forecast,
     gamedata,
     items,
     meta,
@@ -121,7 +120,6 @@ def create_app(
     app.include_router(plans.router)
     app.include_router(preferences.router)
     app.include_router(calendar.router)
-    app.include_router(forecast.router)
     app.include_router(scenarios.router)
     app.include_router(items.router)
     app.include_router(critical.router)

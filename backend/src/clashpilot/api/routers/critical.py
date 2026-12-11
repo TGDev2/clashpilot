@@ -19,7 +19,6 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from clashpilot.api.errors import ApiError
-from clashpilot.api.routers.forecast import Estimate
 from clashpilot.api.routers.gamedata import ErrorBody
 from clashpilot.gamedata.pack import GamePack
 from clashpilot.ingest.state import Village
@@ -30,7 +29,6 @@ from clashpilot.planning.critical import (
     critical_path,
     unknown_lanes,
 )
-from clashpilot.planning.forecast import estimate
 from clashpilot.planning.model import FarmMode, Problem
 from clashpilot.planning.service import PlanInputs, compile_inputs
 from clashpilot.storage import journal as journal_store
@@ -44,6 +42,15 @@ router = APIRouter(prefix="/api/villages", tags=["critical-path"])
 HiddenBaseQuery = Annotated[Village, Query(include_in_schema=False)]
 
 HORIZON_DAYS = 365
+
+
+class Estimate(BaseModel):
+    """A provenance object of the model; `value` is null when `status` is `unknown`."""
+
+    value: int | float | None
+    status: Literal["estimated", "unknown"]
+    source: str
+    as_of: int | None
 
 
 class CriticalTargetOut(BaseModel):
@@ -144,7 +151,10 @@ def _name(pack: GamePack, data_id: int) -> str:
 
 
 def _date(value: int | None, now: int) -> Estimate:
-    return Estimate.model_validate(estimate(value, known=value is not None, as_of=now))
+    """A date of the model: `estimated`, or `unknown` with a null value."""
+    if value is None:
+        return Estimate(value=None, status="unknown", source="model", as_of=now)
+    return Estimate(value=value, status="estimated", source="model", as_of=now)
 
 
 def _document(

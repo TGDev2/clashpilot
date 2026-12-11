@@ -56,18 +56,6 @@ class SimMetrics:
 
 
 @dataclass(frozen=True)
-class Purchase:
-    """A payment outside the lanes at `at` (a wall bought with the excess, E17).
-
-    It takes no lane, no duration and no login: only the stock pays it, after the tasks starting
-    at the same instant. An uncovered purchase is an `insufficient_funds` without task id.
-    """
-
-    at: int
-    cost: Mapping[str, int]
-
-
-@dataclass(frozen=True)
 class SimResult:
     valid: bool
     violations: tuple[Violation, ...]
@@ -327,7 +315,7 @@ class _Ledger:
 
 
 def _funds(
-    problem: Problem, accepted: Sequence[Accepted], purchases: Sequence[Purchase] = ()
+    problem: Problem, accepted: Sequence[Accepted]
 ) -> tuple[list[Violation], _Ledger, tuple[tuple[int, Mapping[str, int]], ...]]:
     model = problem.resources
     now = problem.now
@@ -336,7 +324,6 @@ def _funds(
         | set(model.cap)
         | set(model.income_per_hour)
         | {name for _, task in accepted for name in task.cost}
-        | {name for purchase in purchases for name in purchase.cost}
     )
     caps: dict[str, int | None] = {
         name: model.cap[name] * SCALE if name in model.cap else None for name in names
@@ -363,15 +350,12 @@ def _funds(
     payments: dict[int, list[Accepted]] = defaultdict(list)
     for assignment, task in accepted:
         payments[max(assignment.start, now)].append((assignment, task))
-    bought: dict[int, list[Purchase]] = defaultdict(list)
-    for purchase in purchases:
-        bought[max(purchase.at, now)].append(purchase)
     timeline: list[tuple[int, Mapping[str, int]]] = [(now, dict(ledger.stock))]
     violations: list[Violation] = []
 
     farmed: dict[str, int] = {}  # on-demand units x 3600 paid at the current instant
 
-    def pay(cost: Mapping[str, int], task_id: str | None, at: int) -> None:
+    def pay(cost: Mapping[str, int], task_id: str, at: int) -> None:
         short = sorted(
             name
             for name, amount in cost.items()
@@ -385,13 +369,11 @@ def _funds(
             else:
                 ledger.stock[name] = max(0, ledger.stock[name] - amount * SCALE)
 
-    for t in sorted(set(payments) | set(bought) | {problem.horizon_end}):
+    for t in sorted(set(payments) | {problem.horizon_end}):
         ledger.advance(t)
         farmed.clear()
         for assignment, task in sorted(payments.get(t, []), key=lambda p: p[0].task_id):
             pay(effective_cost(problem, task, assignment.start), task.id, assignment.start)
-        for purchase in bought.get(t, []):
-            pay(purchase.cost, None, purchase.at)
         for name in sorted(farmed):
             limit = caps[name]
             if limit is not None and farmed[name] > limit:
@@ -411,20 +393,15 @@ def simulate(
     problem: Problem,
     plan: Plan,
     reference: Plan | None = None,
-    *,
-    purchases: Sequence[Purchase] = (),
 ) -> SimResult:
-    """Judge `plan` against `problem`; `reference` only feeds the perturbation metric.
-
-    `purchases` are paid by the stock besides the plan (E17), outside every lane.
-    """
+    """Judge `plan` against `problem`; `reference` only feeds the perturbation metric."""
     accepted, violations = _screen(problem, plan)
     violations += _timing_violations(problem, accepted)
     violations += _precedence_violations(problem, accepted)
     violations += _capacity_violations(problem, accepted)
     logins = _login_starts(problem, accepted)
     violations += _login_violations(problem, logins)
-    fund_violations, ledger, timeline = _funds(problem, accepted, purchases)
+    fund_violations, ledger, timeline = _funds(problem, accepted)
     violations += fund_violations
 
     now, horizon_end = problem.now, problem.horizon_end
