@@ -1,6 +1,6 @@
 """Audit probe C03: with the default objective no builder may stay idle while a task could start.
 
-Rule 1 of the brief: no builder ever stays idle. Strict sleep mode, ample funds, 60 fictional
+Rule 1 of the brief: no builder ever stays idle. Strict sleep mode, no resource, 60 fictional
 tasks over the default 90 days, the objective `POST plans` uses. A builder is "avoidably idle"
 when, at the end of its previous task, the player is awake and a task planned later on the same
 builder is ready and would also end awake: the engine must start it then (a gap of at most one
@@ -16,7 +16,7 @@ import dataclasses
 import pytest
 
 import clashpilot.planning  # noqa: F401  (registers the engines)
-from clashpilot.planning.model import Policy, Problem, ResourceModel
+from clashpilot.planning.model import Policy, Problem
 from clashpilot.planning.registry import PLANNERS
 from clashpilot.planning.service import DEFAULT_OBJECTIVE
 from clashpilot.planning.simulate import simulate
@@ -30,11 +30,6 @@ def _problem(seed: int) -> Problem:
     return dataclasses.replace(
         generate_problem(60, seed=seed, days=90, builders=2),
         policy=Policy(mode="strict"),
-        resources=ResourceModel(
-            initial={"gold": 10**9, "elixir": 10**9},
-            cap={"gold": 10**10, "elixir": 10**10},
-            income_per_hour={"gold": 0, "elixir": 0},
-        ),
     )
 
 

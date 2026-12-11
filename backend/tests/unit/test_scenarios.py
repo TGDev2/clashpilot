@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from clashpilot.gamedata.pack import GamePack, load_pack
-from clashpilot.planning.model import FrozenJob, Plan, Policy, Proof, ResourceModel
+from clashpilot.planning.model import FrozenJob, Plan, Policy, Proof
 from clashpilot.planning.scenarios import (
     RESERVED_PREFIX,
     InfeasibleError,
@@ -34,17 +34,10 @@ def pack() -> GamePack:
 def problem(**overrides: Any) -> Any:
     fields: dict[str, Any] = {
         "tasks": (
-            make_task(CANNON, cost={"gold": 5000}),
-            make_task(TROOP, lane="lab", cost={"elixir": 100}),
+            make_task(CANNON),
+            make_task(TROOP, lane="lab"),
         ),
         "lanes": {"builder": 2, "lab": 1},
-        # As `compile_problem` gives it since T06: no stock nor income is read.
-        "resources": ResourceModel(
-            initial={},
-            cap={"gold": 20_000, "elixir": 20_000},
-            income_per_hour={},
-            on_demand=frozenset({"gold", "elixir"}),
-        ),
     }
     fields.update(overrides)
     return make_problem(**fields)
@@ -52,13 +45,6 @@ def problem(**overrides: Any) -> Any:
 
 def task_of(prob: Any, name: str) -> Any:
     return next(t for t in prob.tasks if t.id == name)
-
-
-def test_earliest_start_never_waits_for_funds() -> None:
-    prob = problem()
-    assignment = earliest_start(prob, task_of(prob, CANNON), NOW)
-    assert assignment.start == NOW
-    assert assignment.end == NOW + HOUR
 
 
 def test_earliest_start_waits_for_a_free_slot_and_the_end_of_the_sleep() -> None:
@@ -76,8 +62,8 @@ def test_earliest_start_waits_for_a_free_slot_and_the_end_of_the_sleep() -> None
 def test_earliest_start_is_infeasible_with_a_pending_prerequisite() -> None:
     chained = problem(
         tasks=(
-            make_task("9000004:0:2", cost={"gold": 10}),
-            make_task(CANNON, cost={"gold": 10}, requires=("9000004:0:2",)),
+            make_task("9000004:0:2"),
+            make_task(CANNON, requires=("9000004:0:2",)),
         )
     )
     with pytest.raises(InfeasibleError) as caught:
@@ -92,7 +78,6 @@ def test_start_now_fixes_the_task_as_a_frozen_job() -> None:
     assert CANNON not in {t.id for t in fixed.tasks}
     job = next(j for j in fixed.frozen if j.task_id == CANNON)
     assert (job.start, job.end) == (NOW, NOW + HOUR)
-    assert fixed.resources == prob.resources
 
     plan = Plan((), "test", Proof("heuristic", 0.0))
     figured = figures(fixed, plan, pack(), {"kind": "heuristic"}, forced)

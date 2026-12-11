@@ -4,13 +4,11 @@ The rollout plan is the starting point. Its tasks starting at or after the windo
 dates as fixed intervals; the others are modelled on a grid of `solver_grid_s` seconds over the
 first `solver_window_days` days: one boolean per task and candidate slot (every `can_act` slot of
 the grid, or, beyond `max_candidates` pairs, the slots of the starting plan and its neighbouring
-start instants, which turns the proof into `feasible` without bound). The duration and the cost of
-each pair come from `effective_duration` and `effective_cost`, so the modifiers hold without any
-fallback; durations are rounded up to the grid for the lane intervals only, every other rule uses
-the exact instants. Lanes: `add_cumulative` for identical builders, `add_no_overlap` for the lab
-and the other unary lanes, the slots being assigned afterwards by interval colouring. Stocks follow
-ADR-6: one linear ledger per resource and per step, with an explicit non-negative loss over the cap;
-an on-demand resource (ADR-F1) has no ledger, only its payments of one slot within the cap.
+start instants, which turns the proof into `feasible` without bound). The duration of each pair
+comes from `effective_duration`, so the modifiers hold without any fallback; durations are rounded
+up to the grid for the lane intervals only, every other rule uses the exact instants. Lanes:
+`add_cumulative` for identical builders, `add_no_overlap` for the lab and the other unary lanes,
+the slots being assigned afterwards by interval colouring. The model is time only (ADR-T1).
 Forbidden ends, availability and frozen prerequisites simply remove candidate slots. The objective
 is the score of SPEC section 4 linearised with exact rational coefficients when they fit, the ratios
 taking the number of tasks of the starting plan as denominator. Every variable gets a hint from the
@@ -39,13 +37,7 @@ from clashpilot.planning.heuristics.rollout import RolloutPlanner, replay_trace
 from clashpilot.planning.model import Assignment, Plan, Problem, Proof, Task
 from clashpilot.planning.objective import Objective, score
 from clashpilot.planning.registry import PlannerConfig
-from clashpilot.planning.simulate import (
-    SCALE,
-    effective_cost,
-    effective_duration,
-    hero_blocked,
-    simulate,
-)
+from clashpilot.planning.simulate import effective_duration, hero_blocked, simulate
 
 ENGINE = "cpsat"
 DAY_S = 86_400
@@ -65,7 +57,6 @@ class _Candidate:
     start: int  # epoch
     end: int  # epoch: start + effective duration
     size: int  # grid slots, rounded up
-    cost: Mapping[str, int]
 
 
 @dataclass(frozen=True)
@@ -173,7 +164,7 @@ def _configure(solver: cp_model.CpSolver, config: PlannerConfig) -> None:
     if config.profile == "repro":
         parameters.num_workers = 1
         parameters.max_deterministic_time = config.solver_max_deterministic_time
-        # The LP relaxation costs wall time the deterministic clock barely counts: off here.
+        # The LP relaxation takes wall time the deterministic clock barely counts: off here.
         parameters.linearization_level = 0
         # Presolve probing must leave the search its share of a small deterministic budget.
         share = config.solver_max_deterministic_time / PROBING_SHARE
@@ -238,7 +229,6 @@ class _Builder:
         )
         self.n_slots = span // self.grid
         self.grid_end = self.now + self.n_slots * self.grid
-        self.units = 3600 // math.gcd(3600, self.grid)  # stock units per resource unit
         self.state = State(problem)  # the end rules of the policy
         self.tasks = {task.id: task for task in problem.tasks}
         self.frozen_end = {job.task_id: job.end for job in problem.frozen}
@@ -255,7 +245,6 @@ class _Builder:
             if task.id not in self.fixed and problem.lanes.get(task.lane, 0) > 0
         ]
         self.modelled_ids = {task.id for task in self.modelled}
-        self.spill_vars: dict[str, list[Any]] = {}
         self.reference_starts = (
             {a.task_id: a.start for a in reference.assignments} if reference is not None else {}
         )
@@ -292,7 +281,7 @@ class _Builder:
         self.count = sum(len(found) for found in self.candidates.values())
 
     def _candidates_of(self, task: Task) -> list[_Candidate]:
-        """The candidates of `task`, from its lower bound on (funds, prerequisites), memoised."""
+        """The candidates of `task`, from its lower bound on (prerequisites), memoised."""
         found = self.candidates.get(task.id)
         if found is not None:
             return found
@@ -315,11 +304,6 @@ class _Builder:
     def _lower_bound(self, task: Task) -> int | None:
         """The first instant `task` could start whatever the plan; None when it never can."""
         lower = self.now
-        if not self.problem.modifiers:
-            funded = self.state.ledger.fundable_at(task.cost, self.now)
-            if funded is None:
-                return None
-            lower = max(lower, funded)
         for required in task.requires:
             if required in self.frozen_end:
                 lower = max(lower, self.frozen_end[required])
@@ -356,7 +340,6 @@ class _Builder:
             start=start,
             end=end,
             size=max(1, _ceil_div(duration, self.grid)),
-            cost=effective_cost(self.problem, task, start),
         )
 
     # ----------------------------------------------------------------- model
@@ -382,7 +365,6 @@ class _Builder:
             variables.present[task.id] = present
         self._lanes(model, variables, hinted)
         self._precedence(model, variables)
-        self._stocks(model, variables, hinted)
         logins = self._logins(model, variables, hinted)
         self._objective(model, variables, hinted, logins)
         for var, value in variables.hints:
@@ -489,112 +471,6 @@ class _Builder:
                     ]
                     model.add(sum(early) == 1)
 
-    def _stocks(
-        self, model: cp_model.CpModel, variables: _Vars, hinted: Mapping[str, _Candidate]
-    ) -> None:
-        """ADR-6: per resource and per step, L[k+1] = L[k] + income - loss - spending."""
-        if self.n_slots == 0:
-            return
-        resources = self.problem.resources
-        names = sorted(
-            {name for found in self.candidates.values() for c in found for name in c.cost}
-        )
-        fixed_costs = {
-            name
-            for assignment in self.fixed.values()
-            for name in self.tasks[assignment.task_id].cost
-        }
-        needed_at_end = self._stock_at_window_end() if fixed_costs else {}
-        units, grid = self.units, self.grid
-        for name in names:
-            if name in resources.on_demand:
-                self._farmed(model, variables, name)
-                continue
-            income = resources.income_per_hour.get(name, 0) * grid // math.gcd(3600, grid)
-            cap = resources.cap.get(name)
-            cap_units = cap * units if cap is not None else None
-            initial = resources.initial.get(name, 0) * units
-            if cap_units is not None:
-                initial = min(initial, cap_units)
-            upper = cap_units if cap_units is not None else initial + income * self.n_slots
-            spending: dict[int, list[tuple[int, Any]]] = {}
-            hinted_spend: dict[int, int] = {}
-            for found in self.candidates.values():
-                for candidate in found:
-                    amount = candidate.cost.get(name, 0)
-                    if amount:
-                        spending.setdefault(candidate.slot, []).append(
-                            (amount * units, variables.x[candidate.task.id, candidate.slot])
-                        )
-            for candidate in hinted.values():
-                amount = candidate.cost.get(name, 0) * units
-                hinted_spend[candidate.slot] = hinted_spend.get(candidate.slot, 0) + amount
-            level: Any = None
-            hint_level = initial
-            spill_vars: list[Any] = []
-            for k in range(self.n_slots + 1):
-                if k == 0:
-                    before: Any = initial
-                    hint_before = initial
-                else:
-                    before = level + income
-                    hint_before = hint_level + income
-                    if cap_units is not None:
-                        spill = model.new_int_var(0, max(0, income), f"spill[{name},{k - 1}]")
-                        model.add(before - spill <= cap_units)
-                        hint_spill = max(0, hint_before - cap_units)
-                        variables.hints.append((spill, hint_spill))
-                        spill_vars.append(spill)
-                        before = before - spill
-                        hint_before -= hint_spill
-                if k == self.n_slots:
-                    if name in needed_at_end:
-                        model.add(before >= needed_at_end[name])
-                    break
-                spent = sum(amount * x for amount, x in spending.get(k, []))
-                level = model.new_int_var(0, upper, f"stock[{name},{k}]")
-                model.add(level == before - spent)
-                hint_level = max(0, hint_before - hinted_spend.get(k, 0))
-                variables.hints.append((level, hint_level))
-            self.spill_vars[name] = spill_vars
-
-    def _farmed(self, model: cp_model.CpModel, variables: _Vars, name: str) -> None:
-        """An on-demand resource (ADR-F1): no ledger, only the payments of one slot (one start
-        instant) within the cap."""
-        cap = self.problem.resources.cap.get(name)
-        if cap is None:
-            return
-        spending: dict[int, list[tuple[int, Any]]] = {}
-        for found in self.candidates.values():
-            for candidate in found:
-                amount = candidate.cost.get(name, 0)
-                if amount:
-                    spending.setdefault(candidate.slot, []).append(
-                        (amount, variables.x[candidate.task.id, candidate.slot])
-                    )
-        for terms in spending.values():
-            if sum(amount for amount, _ in terms) > cap:
-                model.add(sum(amount * x for amount, x in terms) <= cap)
-
-    def _stock_at_window_end(self) -> dict[str, int]:
-        """Stock (in model units) the starting plan holds when the window ends, before payments."""
-        result = simulate(self.problem, self.starting, self.reference)
-        resources = self.problem.resources
-        last_t, last_stock = result.stock_timeline[0]
-        for t, stock in result.stock_timeline:
-            if t < self.grid_end:
-                last_t, last_stock = t, stock
-        divisor = SCALE // self.units
-        needed: dict[str, int] = {}
-        for name, level in last_stock.items():
-            rate = resources.income_per_hour.get(name, 0)
-            amount = level + rate * (self.grid_end - last_t)
-            cap = resources.cap.get(name)
-            if cap is not None:
-                amount = min(amount, cap * SCALE)
-            needed[name] = _ceil_div(amount, divisor)
-        return needed
-
     def _logins(
         self, model: cp_model.CpModel, variables: _Vars, hinted: Mapping[str, _Candidate]
     ) -> list[Any]:
@@ -689,15 +565,6 @@ class _Builder:
                 if not job.extra
             )
             constant += Fraction(weights.idle * busy) / capacity
-        if weights.spill:
-            income_total = sum(
-                Fraction(rate * horizon, 3600)
-                for rate in problem.resources.income_per_hour.values()
-            )
-            per_unit = Fraction(weights.spill) / (self.units * max(Fraction(1), income_total))
-            for spills in self.spill_vars.values():
-                for spill in spills:
-                    terms.append((-per_unit, spill))
         if weights.logins:
             per_login = Fraction(weights.logins * 3600) / horizon
             for y in logins:

@@ -22,7 +22,7 @@ Overlays, as validated mappings with a `type`:
 A `use_item` whose rule the active pack lacks makes the scenario `unsupported` before anything is
 compiled: no engine runs and no result is made up. An overlay that cannot happen (a prerequisite,
 no slot in the horizon) makes it `infeasible`, with its reasons. The plan reads no resource (T06,
-T07): no overlay is refused for lack of funds and no figure counts a cost.
+T07, T08): no overlay is refused for lack of resources and no figure counts a price.
 """
 
 from __future__ import annotations

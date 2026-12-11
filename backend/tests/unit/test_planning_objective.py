@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from clashpilot.planning.model import INVALID_SCORE, Assignment, Goal, Plan, Proof, ResourceModel
+from clashpilot.planning.model import INVALID_SCORE, Assignment, Goal, Plan, Proof
 from clashpilot.planning.objective import Objective, score
 from clashpilot.planning.simulate import simulate
 from support.problems import DAY, HOUR, NOW, make_calendar, make_problem, make_task
@@ -14,8 +14,8 @@ def plan_of(*assignments: Assignment) -> Plan:
     return Plan(assignments=assignments, engine="test", proof=Proof("heuristic", 0.0))
 
 
-ONE = make_task("1:0:2", duration_s=6 * HOUR, value=3.0, cost={})
-TWO = make_task("2:0:2", duration_s=12 * HOUR, value=1.0, cost={})
+ONE = make_task("1:0:2", duration_s=6 * HOUR, value=3.0)
+TWO = make_task("2:0:2", duration_s=12 * HOUR, value=1.0)
 PLAN = plan_of(
     Assignment(ONE.id, "builder", 0, NOW, NOW + 6 * HOUR),
     Assignment(TWO.id, "builder", 1, NOW + 12 * HOUR, NOW + DAY),
@@ -29,9 +29,6 @@ def problem(**overrides: object) -> object:
         "lanes": {"builder": 2},
         "calendar": make_calendar(
             sleep=[(NOW + 5 * HOUR, NOW + 7 * HOUR)], preferred=[(NOW + 23 * HOUR, NOW + DAY + 1)]
-        ),
-        "resources": ResourceModel(
-            initial={"gold": 0}, cap={"gold": 1000}, income_per_hour={"gold": 100}
         ),
     }
     fields.update(overrides)
@@ -55,7 +52,6 @@ def test_every_weighted_term_follows_the_formula() -> None:
         idle=5.0,
         night=7.0,
         logins=11.0,
-        spill=13.0,
         perturbation=17.0,
         preferred=19.0,
     )
@@ -65,8 +61,6 @@ def test_every_weighted_term_follows_the_formula() -> None:
     idle = 1 - (18 * HOUR) / (2 * horizon)
     night = 1 / 2  # ONE ends in sleep
     logins = (2 / 2) / 24  # two logins over two days
-    # Income 100/h for 48 h; the cap of 1000 is reached after 10 h.
-    spill = (4800 - 1000) / 4800
     perturbation = HOUR / (1 * horizon)
     preferred = 1 / 2  # TWO ends in preferred
     expected = (
@@ -75,7 +69,6 @@ def test_every_weighted_term_follows_the_formula() -> None:
         - 5.0 * idle
         - 7.0 * night
         - 11.0 * logins
-        - 13.0 * spill
         - 17.0 * perturbation
         + 19.0 * preferred
     )

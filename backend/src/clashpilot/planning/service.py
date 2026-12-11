@@ -29,8 +29,8 @@ A plan belongs to one village (E32, ADR-BB3): `PlanParams.base` (`"home"` by def
 `"builder"`) is stored with the params, so a replanning, a scenario and the town hall
 comparator compile the plan's own village again. `input_hash` covers it when it is `"builder"`.
 
-A plan reads no resource (T06, ADR-T1): there is no farm mode, no resource is a mandatory input,
-no warning nor reliability factor comes from a stock, and the body carries no cost.
+A plan reads no resource (T06, T08, ADR-T1): the problem is time only, no resource is a mandatory
+input, and no warning, reliability factor nor body field comes from a resource.
 
 The boosts running at the export time (C04, ADR-A3) give every plan of that snapshot the warning
 `export_boost_active`, even once they are over: the timers were read while they ran. A
@@ -69,7 +69,7 @@ from clashpilot.schedule.profile import ScheduleProfile
 
 Profile = Literal["fast", "repro"]
 
-DEFAULT_OBJECTIVE = Objective(value=1.0, idle=0.1, night=0.2, logins=0.05, spill=0.1, preferred=0.1)
+DEFAULT_OBJECTIVE = Objective(value=1.0, idle=0.1, night=0.2, logins=0.05, preferred=0.1)
 DEFAULT_HORIZON_DAYS = 90
 DEFAULT_PROFILE: Profile = "fast"
 AUTO_ENGINE = "auto"
@@ -349,11 +349,8 @@ def input_hash(
 ) -> str:
     """The digest of the engine inputs; each plan option counts only when set, so the hashes of
     the plans without it stay what they were."""
-    compiled = dataclasses.asdict(problem)
-    if not problem.resources.on_demand:
-        del compiled["resources"]["on_demand"]  # the digest of an older problem is unchanged
     document: dict[str, Any] = {
-        "problem": compiled,
+        "problem": dataclasses.asdict(problem),
         "objective": dataclasses.asdict(objective),
         "engine": engine,
         "profile": profile,

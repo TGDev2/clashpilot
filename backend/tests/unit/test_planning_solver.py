@@ -59,13 +59,11 @@ def test_two_builders_share_the_lane_with_a_frozen_job_and_distinct_slots() -> N
     assert early and all(a.lane_slot == 0 for a in early)
 
 
-def test_a_cost_modifier_with_a_bound_off_the_grid_is_read_at_the_exact_instant() -> None:
+def test_a_modifier_with_a_bound_off_the_grid_is_read_at_the_exact_instant() -> None:
+    # Halved only when started in [+2 min, +7 min): the grid start +5 min ends first.
     problem = make_problem(
-        tasks=(make_task("1001:0:2", duration_s=HOUR, cost={"gold": 1000}),),
-        modifiers=(Modifier(NOW + 2 * 60, NOW + 7 * 60, "builder", 100, 50),),
-        resources=dataclasses.replace(
-            make_problem().resources, initial={"gold": 500}, income_per_hour={"gold": 0}
-        ),
+        tasks=(make_task("1001:0:2", duration_s=10 * HOUR),),
+        modifiers=(Modifier(NOW + 2 * 60, NOW + 7 * 60, "builder", 50),),
         horizon_end=NOW + DAY,
     )
     plan = PLANNERS["cpsat"].solve(problem, Objective(), TEST_CONFIG)

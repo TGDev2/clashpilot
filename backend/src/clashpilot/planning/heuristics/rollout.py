@@ -1,7 +1,7 @@
 """The rollout planner: every decision is judged by the simulated consequences (SPEC 4, ADR-4/5).
 
 The plan is built from decision point to decision point (see `baseline` for the points). At each
-point the candidates are the ready tasks (prerequisites done, free slot, affordable) and, when a
+point the candidates are the ready tasks (prerequisites done, free slot) and, when a
 later point exists, waiting until it. A task whose immediate start breaks a rule yields two
 candidates: the immediate start, recorded with `INVALID_SCORE` without evaluation and never
 chosen, and its next valid start, scored normally. Scoring a candidate means applying it to a copy

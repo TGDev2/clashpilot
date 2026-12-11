@@ -12,7 +12,6 @@ from typing import Literal
 
 from clashpilot.schedule.expand import AvailabilityCalendar
 
-Resource = Literal["gold", "elixir", "dark_elixir", "gems", "shiny_ore", "glowy_ore", "starry_ore"]
 PolicyMode = Literal["strict", "tolerance", "progress", "min_logins"]
 ProofKind = Literal["heuristic", "feasible", "optimal_window"]
 
@@ -33,7 +32,6 @@ class Task:
     to_level: int
     lane: str  # "builder" | "lab" | "pet_house" | "blacksmith" | ...
     duration_s: int
-    cost: Mapping[str, int]
     requires: tuple[str, ...]  # ids of tasks or frozen jobs
     value: float
     category: str
@@ -50,21 +48,6 @@ class FrozenJob:
     start: int
     end: int
     extra: bool = False  # done by an extra worker: takes no capacity of the lane
-
-
-@dataclass(frozen=True)
-class ResourceModel:
-    """Whole units. A resource without `cap` has no storage limit.
-
-    A resource of `on_demand` (ADR-F1, E34) is farmed by the player when a payment needs it: it
-    never runs short and accrues nothing, so it neither spills nor takes `initial` or
-    `income_per_hour` into account; only the payments of one instant stay within its `cap`.
-    """
-
-    initial: Mapping[str, int]
-    cap: Mapping[str, int]
-    income_per_hour: Mapping[str, int]
-    on_demand: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -88,7 +71,6 @@ class Modifier:
     end: int
     lane: str
     duration_pct: int
-    cost_pct: int
 
 
 @dataclass(frozen=True)
@@ -108,7 +90,6 @@ class Problem:
     lanes: Mapping[str, int]  # capacity of each lane
     tasks: tuple[Task, ...]
     frozen: tuple[FrozenJob, ...]
-    resources: ResourceModel
     calendar: AvailabilityCalendar
     policy: Policy
     modifiers: tuple[Modifier, ...] = ()

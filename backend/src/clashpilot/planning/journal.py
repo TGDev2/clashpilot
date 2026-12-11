@@ -137,9 +137,14 @@ def replay(
 
 
 def objective_of(entries: Sequence[JournalEntry]) -> Objective | None:
-    """The objective of the latest `priority_changed`, None if there is none."""
+    """The objective of the latest `priority_changed`, None if there is none.
+
+    A weight `Objective` no longer has, stored by an older version (T08 removed one), is ignored
+    like any other old key.
+    """
     latest = [entry for entry in chronological(entries) if entry.type == PRIORITY_CHANGED]
     if not latest:
         return None
     weights = latest[-1].payload["objective"]
-    return Objective(**{name: float(value) for name, value in weights.items()})
+    names = {field.name for field in dataclasses.fields(Objective)}
+    return Objective(**{name: float(value) for name, value in weights.items() if name in names})

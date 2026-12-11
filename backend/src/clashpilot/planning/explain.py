@@ -14,7 +14,7 @@ them, not free text only.
   started at its candidate start minus the simulated end of the chosen task; for a wait
   alternative it is the delay the wait puts on the start of the chosen task.
 - `reliability` is low on a fictional pack and high otherwise: the plan reads no resource (T06),
-  so no stock lowers it.
+  so no resource lowers it.
 """
 
 from __future__ import annotations

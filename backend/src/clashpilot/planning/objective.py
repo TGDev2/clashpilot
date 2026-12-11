@@ -20,7 +20,6 @@ class Objective:
     idle: float = 0.0
     night: float = 0.0
     logins: float = 0.0
-    spill: float = 0.0
     perturbation: float = 0.0
     preferred: float = 0.0
 
@@ -62,7 +61,6 @@ def score(sim: SimResult, objective: Objective, problem: Problem) -> float:
     idle_ratio = 1 - metrics.busy_s / capacity if capacity > 0 else 0.0
     night_ratio = metrics.ends_in_sleep / planned
     logins_term = metrics.logins_per_day / 24
-    spill_ratio = sum(metrics.spill.values()) / max(1.0, sum(metrics.income.values()))
     preferred_ratio = metrics.ends_in_preferred / planned
     return (
         objective.value * _discounted_value(sim, problem, horizon)
@@ -70,7 +68,6 @@ def score(sim: SimResult, objective: Objective, problem: Problem) -> float:
         - objective.idle * idle_ratio
         - objective.night * night_ratio
         - objective.logins * logins_term
-        - objective.spill * spill_ratio
         - objective.perturbation * metrics.perturbation
         + objective.preferred * preferred_ratio
     )

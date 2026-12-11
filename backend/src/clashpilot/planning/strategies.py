@@ -4,7 +4,7 @@ A strategy is data read from `strategies.json`: objective weights, value multipl
 and by tag, a multiplier for the items of the army composition, and named constraints. It never
 ranks tasks: the order still comes out of the engine and the simulation. `apply_strategy` only
 changes task values, task prerequisites, the goal and the hero blackout windows of a problem,
-never a duration or a cost. Each constraint is generic code, chosen by name in the data:
+never a duration. Each constraint is generic code, chosen by name in the data:
 
 - `town_hall_last`: a town hall upgrade requires every task that does not depend on a town hall;
 - `war_windows`: the war windows become `Problem.hero_blackouts`;

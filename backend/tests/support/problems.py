@@ -6,10 +6,10 @@ test replaces by keyword. `TEST_CONFIG` is the configuration every non-slow test
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from typing import Any
 
-from clashpilot.planning.model import Policy, Problem, ResourceModel, Task
+from clashpilot.planning.model import Policy, Problem, Task
 from clashpilot.planning.registry import PlannerConfig
 from clashpilot.schedule.expand import AvailabilityCalendar
 
@@ -31,7 +31,6 @@ def make_task(
     *,
     lane: str = "builder",
     duration_s: int = HOUR,
-    cost: Mapping[str, int] | None = None,
     requires: Iterable[str] = (),
     value: float | None = None,
     category: str = "defense",
@@ -46,7 +45,6 @@ def make_task(
         to_level=to_level,
         lane=lane,
         duration_s=duration_s,
-        cost=dict(cost if cost is not None else {"gold": 1000}),
         requires=tuple(requires),
         value=duration_s / HOUR if value is None else value,
         category=category,
@@ -76,17 +74,10 @@ def make_calendar(
 def default_tasks() -> tuple[Task, ...]:
     """Two chained builder upgrades, one more builder upgrade and one research."""
     return (
-        make_task("1001:0:2", duration_s=2 * HOUR, cost={"gold": 2000}),
-        make_task("1001:0:3", duration_s=4 * HOUR, cost={"gold": 4000}, requires=("1001:0:2",)),
-        make_task("1002:0:2", duration_s=HOUR, cost={"gold": 1000}),
-        make_task(
-            "1003:0:2",
-            lane="lab",
-            duration_s=3 * HOUR,
-            cost={"elixir": 3000},
-            category="troop",
-            tags=("troop",),
-        ),
+        make_task("1001:0:2", duration_s=2 * HOUR),
+        make_task("1001:0:3", duration_s=4 * HOUR, requires=("1001:0:2",)),
+        make_task("1002:0:2", duration_s=HOUR),
+        make_task("1003:0:2", lane="lab", duration_s=3 * HOUR, category="troop", tags=("troop",)),
     )
 
 
@@ -98,11 +89,6 @@ def make_problem(**overrides: Any) -> Problem:
         "lanes": {"builder": 2, "lab": 1},
         "tasks": default_tasks(),
         "frozen": (),
-        "resources": ResourceModel(
-            initial={"gold": 5000, "elixir": 5000},
-            cap={"gold": 20_000, "elixir": 20_000},
-            income_per_hour={"gold": 1000, "elixir": 1000},
-        ),
         "calendar": make_calendar(),
         "policy": Policy(mode="progress"),
     }

@@ -8,7 +8,7 @@ where gems finish a running job. `score_delta` is the simulated score of the opt
 the reference's. A gem option gives its price in gems and is never refused for lack of them: the
 plan reads no resource (T06, T07).
 
-Every value comes from `pack.rules` (SPEC 5): an item or a gem cost without its rule answers
+Every value comes from `pack.rules` (SPEC 5): an item or a gem price without its rule answers
 `unsupported` with a reason and runs no engine. The ranking is indicative: it never claims more
 than the heuristic or solver proof of the plans it compares.
 """

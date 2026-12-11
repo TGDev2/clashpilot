@@ -9,7 +9,6 @@ from hypothesis import strategies as st
 
 from clashpilot.planning.heuristics.baseline import INVALID_PLAN_WARNING, State, ratio
 from clashpilot.planning.model import FrozenJob, Modifier, Policy
-from clashpilot.planning.model import ResourceModel as Resources
 from clashpilot.planning.objective import Objective
 from clashpilot.planning.registry import PLANNERS
 from clashpilot.planning.simulate import simulate
@@ -84,21 +83,17 @@ def test_a_task_on_a_lane_without_capacity_is_never_planned() -> None:
 
 
 def test_a_modifier_bound_is_a_decision_point() -> None:
-    sale = Modifier(
-        start=NOW + HOUR, end=NOW + 2 * HOUR, lane="builder", duration_pct=100, cost_pct=50
-    )
-    pricey = make_task("1001:0:2", duration_s=HOUR, cost={"gold": 2000})
+    # Started now the task ends at +10 h; started when the event begins, at +6 h.
+    sale = Modifier(start=NOW + HOUR, end=NOW + 2 * HOUR, lane="builder", duration_pct=50)
+    long = make_task("1001:0:2", duration_s=10 * HOUR)
     problem = make_problem(
         lanes={"builder": 1},
-        tasks=(pricey,),
+        tasks=(long,),
         modifiers=(sale,),
-        resources=Resources(
-            initial={"gold": 1000}, cap={"gold": 10**6}, income_per_hour={"gold": 0}
-        ),
     )
     plan = solve("rollout", problem)
     assert simulate(problem, plan).valid
-    assert starts(plan) == {pricey.id: NOW + HOUR}
+    assert starts(plan) == {long.id: NOW + HOUR}
 
 
 def test_the_login_limit_waits_for_the_next_local_day() -> None:
@@ -171,7 +166,6 @@ def random_problems(draw: st.DrawFn) -> Any:
                 f"{1000 + index}:0:2",
                 lane=lane,
                 duration_s=draw(st.integers(min_value=0, max_value=20 * HOUR)),
-                cost={draw(st.sampled_from(["gold", "elixir"])): draw(st.integers(0, 20_000))},
                 requires=requires,
                 value=draw(st.floats(min_value=0.0, max_value=10.0)),
             )
@@ -181,14 +175,6 @@ def random_problems(draw: st.DrawFn) -> Any:
     return make_problem(
         lanes={"builder": draw(st.integers(1, 3)), "lab": draw(st.integers(0, 1))},
         tasks=tuple(tasks),
-        resources=Resources(
-            initial={"gold": draw(st.integers(0, 30_000)), "elixir": draw(st.integers(0, 30_000))},
-            cap={"gold": draw(st.integers(0, 40_000)), "elixir": draw(st.integers(0, 40_000))},
-            income_per_hour={
-                "gold": draw(st.integers(0, 5_000)),
-                "elixir": draw(st.integers(0, 5_000)),
-            },
-        ),
         horizon_end=NOW + draw(st.integers(1, 5)) * DAY,
         calendar=make_calendar(
             tz="Europe/Paris",
