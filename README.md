@@ -56,7 +56,9 @@ Un pack ne doit pas dépasser 5 Mo.
 
 1. Dans le jeu, copiez l'export de votre village (JSON).
 2. Page **Importer** : collez l'export et validez. Un export plus récent remplace le précédent et
-   la page « Changements » montre ce qui a bougé.
+   la page « Changements » montre ce qui a bougé. Si un boost était actif lors de l'export, **Que
+   faire maintenant ?** vous le signale (et une potion d'ouvrier décrite par le pack de données
+   avance les travaux d'ouvrier en cours) : réimportez votre village une fois le boost terminé.
 3. Complétez la **Saisie manuelle** (ressources en stock, revenu par heure, nombre de
    constructeurs) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
    pas, jamais compté comme zéro.

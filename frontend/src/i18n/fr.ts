@@ -440,6 +440,8 @@ export const fr = {
     stopped: (subject: string, plural: boolean) =>
       `${subject} ${plural ? "sont" : "est"} à l'arrêt : chaque heure d'arrêt retarde ton Hôtel de Ville`,
     plannedDelay: (duration: string) => `(${duration} prévues)`,
+    boostActive:
+      "Un boost était actif lors de l'export : les travaux en cours peuvent finir plus tôt que prévu. Réimportez votre village une fois le boost terminé.",
     cost: "Coût :",
     farmTitle: "Ressources à farmer",
     farmBefore: (time: string) => `À farmer avant ${time} :`,
