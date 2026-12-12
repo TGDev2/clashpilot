@@ -62,6 +62,12 @@ Un pack ne doit pas dépasser 5 Mo.
 3. Complétez la **Saisie manuelle** (nombre de constructeurs, objets magiques, événements du jeu ;
    le plan ne lit aucune ressource) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
    pas, jamais compté comme zéro.
+   Si vous avez le **Pass or**, cochez « J'ai le Pass or » dans cette saisie : indiquez la réduction
+   de durée des ouvriers et celle du laboratoire (en %, de 0 à 99) et la fin du Pass or, au format
+   `AAAA-MM-JJTHH:MM` dans le fuseau de vos horaires. Le plan réduit alors, dans les deux villages,
+   la durée des améliorations d'ouvriers et des recherches du laboratoire lancées avant cette date ;
+   le Pass or ne réduit que des durées. Enregistrez d'abord vos horaires dans **Réglages** : la date
+   de fin se lit dans leur fuseau.
 4. Renseignez vos horaires dans **Réglages**, puis calculez votre plan dans **Que faire
    maintenant ?**.
 
