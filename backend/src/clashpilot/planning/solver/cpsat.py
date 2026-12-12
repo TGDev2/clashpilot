@@ -37,7 +37,12 @@ from clashpilot.planning.heuristics.rollout import RolloutPlanner, replay_trace
 from clashpilot.planning.model import Assignment, Plan, Problem, Proof, Task
 from clashpilot.planning.objective import Objective, score
 from clashpilot.planning.registry import PlannerConfig
-from clashpilot.planning.simulate import effective_duration, hero_blocked, simulate
+from clashpilot.planning.simulate import (
+    calendar_bounds,
+    effective_duration,
+    hero_blocked,
+    simulate,
+)
 
 ENGINE = "cpsat"
 DAY_S = 86_400
@@ -91,6 +96,30 @@ def _text(window_s: int, grid_s: int, restricted: bool) -> str:
     grid = f"{grid_s // 60} min" if grid_s % 60 == 0 else f"{grid_s} s"
     scope = f"fenêtre {window}, grille {grid}, objectif discrétisé"
     return f"{scope}, créneaux restreints" if restricted else scope
+
+
+def _decision_step(problem: Problem, starting: Plan, floor: int) -> int:
+    """Step of the start instants: the decision lattice when it is no finer than `floor`.
+
+    Nothing moves in the problem but at `now` plus a multiple of the greatest common divisor of
+    the calendar, modifier and hero window bounds, the ends of the frozen jobs, the instants of
+    the starting plan and every duration a task can take. When that divisor is at least `floor`
+    its lattice replaces the grid: fewer start instants, and no duration is rounded. Otherwise the
+    grid of `floor` seconds stays.
+    """
+    now = problem.now
+    calendar = problem.calendar
+    bounds = {*calendar_bounds(calendar), *(b for span in calendar.preferred for b in span)}
+    bounds.update(b for window in problem.hero_blackouts for b in window)
+    regimes = {b for modifier in problem.modifiers for b in (modifier.start, modifier.end)}
+    bounds.update(regimes)
+    bounds.update(job.end for job in problem.frozen)
+    bounds.update(t for a in starting.assignments for t in (a.start, a.end))
+    offsets = {bound - now for bound in bounds if bound > now}
+    for task in problem.tasks:
+        offsets.update(effective_duration(problem, task, max(now, t)) for t in (now, *regimes))
+    step = math.gcd(*offsets)
+    return step if step >= floor else floor
 
 
 class CpSatPlanner:
@@ -223,7 +252,7 @@ class _Builder:
         self.reference = reference
         self.starting = starting
         self.now = problem.now
-        self.grid = max(1, config.solver_grid_s)
+        self.grid = _decision_step(problem, starting, max(1, config.solver_grid_s))
         span = max(
             0, min(problem.horizon_end, self.now + config.solver_window_days * DAY_S) - self.now
         )
