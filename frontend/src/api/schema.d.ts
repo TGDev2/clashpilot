@@ -1019,6 +1019,19 @@ export interface components {
             /** Level */
             level: number;
         };
+        /**
+         * GoldPass
+         * @description The gold pass: percent of the duration of a task started before `end` (epoch seconds) on
+         *     the builder and the lab lanes, in both villages (100 = no effect). Duration only, ADR-T6.
+         */
+        GoldPass: {
+            /** Builder Duration Pct */
+            builder_duration_pct: number;
+            /** End */
+            end: number;
+            /** Lab Duration Pct */
+            lab_duration_pct: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1230,6 +1243,7 @@ export interface components {
             events: {
                 [key: string]: unknown;
             }[];
+            gold_pass: components["schemas"]["GoldPass"] | null;
             /** Magic Items */
             magic_items: {
                 [key: string]: number;
@@ -2789,6 +2803,7 @@ export interface operations {
                     builders_total?: number | null;
                     /** Events */
                     events?: components["schemas"]["ManualEvent"][];
+                    gold_pass?: components["schemas"]["GoldPass"] | null;
                     /** Magic Items */
                     magic_items?: {
                         [key: string]: number;
