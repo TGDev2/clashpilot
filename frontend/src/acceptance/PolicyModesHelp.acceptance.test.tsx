@@ -290,8 +290,9 @@ describe("Réglages : description de chaque mode", () => {
   it("says that no worker stays idle for the strict mode only", async () => {
     await openSettings();
     const page = collapse(document.body.textContent);
-    expect(page.split(STRICT_TEXT)).toHaveLength(2);
-    expect(page.split(WAIT_TEXT)).toHaveLength(4);
+    const times = (text: string) => page.split(text).length - 1;
+    expect(times(STRICT_TEXT), "the page shows the strict description once").toBe(1);
+    expect(times(WAIT_TEXT), "the page shows the waiting description for three modes").toBe(3);
     expect(descriptionOfRadio(STRICT_LABEL).text).not.toBe(WAIT_TEXT);
   });
 
