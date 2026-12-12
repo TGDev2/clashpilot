@@ -18,7 +18,7 @@ class PlannerConfig:
     profile: Literal["fast", "repro"] = "fast"
     seed: int = 42
     max_rollouts: int = 2000
-    solver_window_days: int = 14
+    solver_window_days: int = 28
     solver_grid_s: int = 300
     solver_max_deterministic_time: float = 20.0
     solver_max_time_s: float = 60.0
