@@ -58,28 +58,38 @@ def _prices(rows: Mapping[_Row, int], tasks: Sequence[_Priced], scale: int) -> d
     if not solver.solver_is_supported():
         return dict.fromkeys(rows, 0)
     model = model_builder.Model()  # type: ignore[no-untyped-call]  # its __init__ has no hint
-    capacity = {
-        row: model.add_linear_constraint(0.0, 0.0, float(free)) for row, free in rows.items()
-    }
     taken: list[model_builder.Variable] = []
     weights: list[float] = []
+    users: dict[_Row, tuple[list[model_builder.Variable], list[float]]] = {}
     for options in tasks:
-        once = model.add_linear_constraint(0.0, 0.0, 1.0)
+        once: list[model_builder.Variable] = []
         for weight, uses in options:
             if weight <= 0:  # the relaxation never takes it
                 continue
             x = model.new_num_var(0.0, 1.0, "")
-            once.add_term(x, 1.0)
-            for row, used in uses:
-                capacity[row].add_term(x, float(used))
+            once.append(x)
             taken.append(x)
             weights.append(weight / scale)
+            for row, used in uses:
+                variables, slots = users.setdefault(row, ([], []))
+                variables.append(x)
+                slots.append(float(used))
+        if once:
+            model.add_linear_constraint(model_builder.LinearExpr.sum(once), 0.0, 1.0)
+    # A row is written in one call: adding its terms one by one searches it each time.
+    capacity = {
+        row: model.add_linear_constraint(
+            model_builder.LinearExpr.weighted_sum(variables, slots), 0.0, float(rows[row])
+        )
+        for row, (variables, slots) in users.items()
+    }
     model.maximize(model_builder.LinearExpr.weighted_sum(taken, weights))
     if solver.solve(model) != model_builder.SolveStatus.OPTIMAL:
         return dict.fromkeys(rows, 0)
-    return {
-        row: max(0, round(float(solver.dual_value(line)) * scale)) for row, line in capacity.items()
-    }
+    prices = dict.fromkeys(rows, 0)
+    for row, line in capacity.items():
+        prices[row] = max(0, round(float(solver.dual_value(line)) * scale))
+    return prices
 
 
 def priced_bound(lanes: Mapping[str, Lane], constant: int, scale: int, bucket: int) -> int:
