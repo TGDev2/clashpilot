@@ -6,9 +6,8 @@ each candidate:
 1. At a decision point `t` where the player can act, scan the pending tasks by decreasing
    `value / max(1, duration_s)` (ties by id). Start the first one that is ready (prerequisites done,
    a free slot on its lane) and whose start at `t` breaks no rule of the policy
-   (end in sleep under `strict`, wait after the end under `tolerance`, daily login limit); among
-   the allowed tasks of that same ratio, the first one whose end falls outside sleep goes first.
-   Repeat at the same instant while a task can start.
+   (end in sleep under `strict`, wait after the end under `tolerance`, daily login limit). Repeat
+   at the same instant while a task can start.
 2. When nothing can start, advance to the next decision point: a lane slot released, the end of an
    extra frozen job, the next instant where the player can act again, a modifier bound, the end
    of a hero window, or the next local day when logins are limited. Every wait lands
@@ -263,25 +262,14 @@ class State:
         )
 
     def start_first_allowed(self) -> bool:
-        """One step of the base policy at `t`: start the best ready task allowed now; among the
-        allowed tasks of that same ratio, the first one whose end falls outside sleep."""
-        calendar = self.problem.calendar
-        if not calendar.can_act(self.t):
+        """One step of the base policy at `t`: start the best ready task allowed now."""
+        if not self.problem.calendar.can_act(self.t):
             return False
-        chosen: Task | None = None
         for task in self.ready(self.t):
-            if chosen is not None and ratio(task) != ratio(chosen):
-                break
-            if not self.start_allowed(task, self.t):
-                continue
-            chosen = chosen or task
-            if not calendar.is_sleep(self.t + self.duration_of(task, self.t)):
-                chosen = task
-                break
-        if chosen is None:
-            return False
-        self.start(chosen, self.t)
-        return True
+            if self.start_allowed(task, self.t):
+                self.start(task, self.t)
+                return True
+        return False
 
     def complete(self) -> None:
         """Finish the plan with the base policy."""
