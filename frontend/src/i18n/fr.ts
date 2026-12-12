@@ -345,6 +345,18 @@ export const fr = {
     removeEvent: "Retirer cet événement",
     eventIncomplete: "Chaque événement a besoin d'un nom, d'un début et d'une fin après le début.",
     eventPercent: "Une réduction ne peut pas dépasser 100 %.",
+    goldPassTitle: "Pass or",
+    goldPassHint:
+      "Réductions de durée du Pass or, pour les deux villages : le plan en tient compte pour les améliorations lancées avant sa fin.",
+    goldPassOwned: "J'ai le Pass or",
+    goldPassBuilders: "Réduction de durée des ouvriers (%)",
+    goldPassLab: "Réduction de durée du laboratoire (%)",
+    goldPassEnd: "Fin du Pass or",
+    goldPassEndHint: "AAAA-MM-JJTHH:MM, dans le fuseau de vos horaires.",
+    goldPassPercent: "Une réduction du Pass or est un entier de 0 à 99.",
+    goldPassEndRequired: "Indiquez la date de fin du Pass or.",
+    goldPassNeedSchedule:
+      "Enregistre d'abord tes horaires dans les Réglages : la date de fin du Pass or se lit dans leur fuseau.",
     lanes: {
       builder: "Constructeurs",
       lab: "Laboratoire",

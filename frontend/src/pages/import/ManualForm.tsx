@@ -3,14 +3,18 @@ import {
   type ApiProblem,
   api,
   type Base,
+  type ManualBody,
   type ManualOut,
   manualBody,
   settle,
 } from "../../api/client";
 import { useApi } from "../../api/useApi";
+import { useScheduleZone } from "../../api/useZone";
+import { CheckboxInput, TextInput } from "../../components/forms";
 import { Button, inputClass, ProblemAlert, Section, TextAlert } from "../../components/ui";
 import { fr, frBuilder } from "../../i18n/fr";
 import { formatDate, formatNumber } from "../../lib/format";
+import { localDateTimeValue } from "../../lib/time";
 
 type ItemDraft = { id: number; name: string; quantity: string };
 type EventDraft = {
@@ -25,11 +29,23 @@ type EventDraft = {
 };
 const EVENT_LANES = ["builder", "lab", "pet_house", "blacksmith"] as const;
 
+type GoldPassDraft = {
+  on: boolean;
+  /** Reductions in percent, as typed: the server stores the percentage left, 100 minus them. */
+  builderCut: string;
+  labCut: string;
+  /** The end as typed; undefined = not touched since the saved one was read. */
+  end: string | undefined;
+  /** The `end` of the saved gold pass: sent as it is while the field is left alone. */
+  savedEnd: number | undefined;
+};
+
 type Draft = {
   builders: string;
   builderBaseBuilders: string;
   items: ItemDraft[];
   events: EventDraft[];
+  goldPass: GoldPassDraft;
 };
 
 let nextItemId = 1;
@@ -61,6 +77,23 @@ function blankDraft(): Draft {
     builderBaseBuilders: "",
     items: [blankItem()],
     events: [],
+    goldPass: { on: false, builderCut: "", labCut: "", end: "", savedEnd: undefined },
+  };
+}
+
+/** The saved gold pass, when the document holds a whole one (an empty object is none). */
+function savedGoldPass(saved: ManualOut): GoldPassDraft | undefined {
+  const stored: Record<string, unknown> | null | undefined = saved.gold_pass;
+  const { builder_duration_pct: builder, lab_duration_pct: lab, end } = stored ?? {};
+  if (typeof builder !== "number" || typeof lab !== "number" || typeof end !== "number") {
+    return undefined;
+  }
+  return {
+    on: true,
+    builderCut: String(100 - builder),
+    labCut: String(100 - lab),
+    end: undefined,
+    savedEnd: end,
   };
 }
 
@@ -84,6 +117,7 @@ function draftOf(saved: ManualOut): Draft {
     durationCut: String(100 - Number(event.duration_pct)),
     ...(event.base === "home" || event.base === "builder" ? { base: event.base as Base } : {}),
   }));
+  draft.goldPass = savedGoldPass(saved) ?? draft.goldPass;
   return draft;
 }
 
@@ -100,6 +134,25 @@ function count(text: string): number | null {
     throw new DraftError(fr.manual.notAnInteger);
   }
   return Number(trimmed);
+}
+
+/** A gold pass reduction, 0 to 99 percent. */
+function reduction(text: string): number {
+  const value = count(text);
+  if (value === null || value > 99) {
+    throw new DraftError(fr.manual.goldPassPercent);
+  }
+  return value;
+}
+
+/** A local time of the schedule zone as an epoch, converted by the server (the browser never does). */
+async function toEpoch(villageId: string, local: string) {
+  return settle(() =>
+    api().POST("/api/villages/{village_id}/schedule/to-epoch", {
+      params: { path: { village_id: villageId } },
+      body: { local_datetime: local },
+    }),
+  );
 }
 
 /** Build the request body. A blank field is left out: absent means unknown, never 0. */
@@ -210,6 +263,8 @@ export function ManualForm({ villageId }: { villageId: string | null }) {
   const [problem, setProblem] = useState<ApiProblem | undefined>();
   const [localError, setLocalError] = useState<string | undefined>();
   const touched = useRef(false);
+  // The zone is only read once a gold pass is to be shown or typed.
+  const zone = useScheduleZone(draft.goldPass.on ? villageId : null);
 
   const stored = useApi(
     () =>
@@ -238,6 +293,57 @@ export function ManualForm({ villageId }: { villageId: string | null }) {
     setDraft(change);
   }
 
+  function editGoldPass(patch: Partial<GoldPassDraft>) {
+    edit((d) => ({ ...d, goldPass: { ...d.goldPass, ...patch } }));
+  }
+
+  const { goldPass } = draft;
+  /** The saved end written in the zone of the schedule, as the field first shows it. */
+  const readEnd =
+    goldPass.savedEnd === undefined ? "" : localDateTimeValue(goldPass.savedEnd, zone);
+  const endText = goldPass.end ?? readEnd;
+
+  /** The gold pass of the body: null unchecked, else the percentages left and the end instant. */
+  async function goldPassOf(
+    current: string,
+  ): Promise<
+    | { ok: true; value: NonNullable<ManualBody["gold_pass"]> | null }
+    | { ok: false; error?: string; problem?: ApiProblem }
+  > {
+    if (!goldPass.on) {
+      return { ok: true, value: null };
+    }
+    let builder: number;
+    let lab: number;
+    try {
+      builder = reduction(goldPass.builderCut);
+      lab = reduction(goldPass.labCut);
+    } catch (error) {
+      if (error instanceof DraftError) {
+        return { ok: false, error: error.message };
+      }
+      throw error;
+    }
+    const typed = endText.trim();
+    if (typed === "") {
+      return { ok: false, error: fr.manual.goldPassEndRequired };
+    }
+    let end = goldPass.savedEnd;
+    if (end === undefined || typed !== readEnd) {
+      const converted = await toEpoch(current, typed);
+      if (!converted.ok) {
+        return converted.problem.code === "schedule_not_found"
+          ? { ok: false, error: fr.manual.goldPassNeedSchedule }
+          : { ok: false, problem: converted.problem };
+      }
+      end = converted.data.epoch;
+    }
+    return {
+      ok: true,
+      value: { builder_duration_pct: 100 - builder, lab_duration_pct: 100 - lab, end },
+    };
+  }
+
   async function submit() {
     if (villageId === null) {
       return;
@@ -255,10 +361,17 @@ export function ManualForm({ villageId }: { villageId: string | null }) {
       throw error;
     }
     setBusy(true);
+    const gold = await goldPassOf(villageId);
+    if (!gold.ok) {
+      setBusy(false);
+      setLocalError(gold.error);
+      setProblem(gold.problem);
+      return;
+    }
     const outcome = await settle(() =>
       api().PUT("/api/villages/{village_id}/manual", {
         params: { path: { village_id: villageId } },
-        body: manualBody(body),
+        body: manualBody({ ...body, gold_pass: gold.value }),
       }),
     );
     setBusy(false);
@@ -414,6 +527,40 @@ export function ManualForm({ villageId }: { villageId: string | null }) {
           <Button onPress={() => edit((d) => ({ ...d, events: [...d.events, blankEvent()] }))}>
             {fr.manual.addEvent}
           </Button>
+        </div>
+
+        <div className="space-y-3">
+          <h3 className="text-sm font-medium">{fr.manual.goldPassTitle}</h3>
+          <p className="text-xs text-mist">{fr.manual.goldPassHint}</p>
+          <CheckboxInput
+            label={fr.manual.goldPassOwned}
+            checked={goldPass.on}
+            onChange={(on) => editGoldPass({ on })}
+          />
+          {goldPass.on && (
+            <div className="grid max-w-lg gap-4 sm:grid-cols-2">
+              <TextInput
+                type="number"
+                min={0}
+                label={fr.manual.goldPassBuilders}
+                value={goldPass.builderCut}
+                onChange={(builderCut) => editGoldPass({ builderCut })}
+              />
+              <TextInput
+                type="number"
+                min={0}
+                label={fr.manual.goldPassLab}
+                value={goldPass.labCut}
+                onChange={(labCut) => editGoldPass({ labCut })}
+              />
+              <TextInput
+                label={fr.manual.goldPassEnd}
+                value={endText}
+                onChange={(end) => editGoldPass({ end })}
+                hint={fr.manual.goldPassEndHint}
+              />
+            </div>
+          )}
         </div>
 
         <Button type="submit" isDisabled={villageId === null || busy}>
