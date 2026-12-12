@@ -81,10 +81,11 @@ Readings fixed here:
 
 Every helper that decides something is first checked on what the repository already holds:
 `before.json` for the measure readers, `home-small-strict` for the strict reading and for the
-window readers (its own preview, and the plan of an engine this experiment does not touch), the
-history of the repository for the git readers (the commit that recorded `solver-window`, and the
-commit that last modified `tests/unit/test_planning_solver.py`) and an empty experiments folder
-for the command runner.
+plan readers (its own preview, and the plan of an engine this experiment does not touch, which
+they accept as it is and refuse once broken by hand: a moved start, an end or a start in a sleep
+window, a text saying optimal), the history of the repository for the git readers (the commit
+that recorded `solver-window`, and the commit that last modified
+`tests/unit/test_planning_solver.py`) and an empty experiments folder for the command runner.
 """
 
 from __future__ import annotations
@@ -443,6 +444,12 @@ def strings(value: Any) -> Iterator[str]:
             yield from strings(item)
 
 
+def optimal_texts(plan: Plan) -> list[str]:
+    """The texts of a plan, its `proof` object aside, that say optimal."""
+    outside = {key: value for key, value in plan.items() if key != "proof"}
+    return [text for text in strings(outside) if OPTIMAL.search(text)]
+
+
 def rows(plan: Plan) -> list[list[Any]]:
     return sorted(
         [a["task_id"], a["lane"], a.get("lane_slot"), a["start"], a["end"]]
@@ -617,6 +624,31 @@ def test_the_window_readers_accept_the_plan_of_another_engine(tmp_path: Path) ->
     assert unjudged(work, scenario_clock()) == []
     assert sleep_enders(work, preview) == []
     assert blocked_starts(work, preview) == []
+    assert optimal_texts(plan) == []
+
+
+def test_the_plan_readers_refuse_a_broken_plan(tmp_path: Path) -> None:
+    """Each reading a plan test asserts answers otherwise on a plan broken by hand."""
+    engine = next((name for name in OTHER_ENGINES if name in registered_engines()), None)
+    if engine is None:
+        pytest.skip("no engine outside the solver is registered")
+    plan, preview = planned(tmp_path, engine)
+    falls_asleep, wakes_up = preview["sleep"][0]
+    first = planned_rows(plan)[0]
+
+    def broken(**change: int) -> Plan:
+        copy: Plan = json.loads(json.dumps(plan))
+        planned_rows(copy)[0].update(change)
+        return copy
+
+    assert rows(broken()) == rows(plan)
+    assert rows(broken(start=first["start"] + 60, end=first["end"] + 60)) != rows(plan)
+    assert len(sleep_enders(planned_rows(broken(end=falls_asleep)), preview)) == 1
+    assert len(blocked_starts(planned_rows(broken(start=wakes_up - 1)), preview)) == 1
+    assert optimal_texts({**plan, "warnings": [*plan["warnings"], "plan optimal"]}) == [
+        "plan optimal"
+    ]
+    assert optimal_texts({**plan, "proof": {"kind": "optimal_window"}}) == []
 
 
 # --------------------------------------------------------------------------- the experiment file
@@ -770,7 +802,5 @@ def test_no_text_of_those_plans_outside_the_proof_says_optimal(
     repro_plans: list[tuple[Plan, Preview]],
 ) -> None:
     for plan, _ in repro_plans:
-        outside = {key: value for key, value in plan.items() if key != "proof"}
-        for text in strings(outside):
-            assert not OPTIMAL.search(text), text
+        assert optimal_texts(plan) == []
     experiment()
