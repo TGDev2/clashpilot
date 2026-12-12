@@ -19,7 +19,7 @@ from clashpilot.gamedata.pack import GamePack
 from clashpilot.ingest.diff import diff_snapshots
 from clashpilot.ingest.export import ImportFormatError, parse_export
 from clashpilot.ingest.official_api import CocApiError, fetch_player, match_levels
-from clashpilot.ingest.state import ManualState, SnapshotItem, VillageSnapshot
+from clashpilot.ingest.state import GoldPass, ManualState, SnapshotItem, VillageSnapshot
 from clashpilot.planning.compile import builder_base_estimate
 from clashpilot.storage.db import open_db
 from clashpilot.storage.packs import load_effective_pack
@@ -575,6 +575,7 @@ class ManualOut(BaseModel):
     builder_base_builders: int | None
     magic_items: dict[str, int]
     events: list[dict[str, Any]]
+    gold_pass: GoldPass | None
     source: str = "manual"
     updated_at: int | None
 
@@ -586,6 +587,7 @@ def _manual_out(village_id: str, manual: ManualState, updated_at: int | None) ->
         builder_base_builders=manual.builder_base_builders,
         magic_items=manual.magic_items,
         events=[event.model_dump() for event in manual.events],
+        gold_pass=manual.gold_pass,
         updated_at=updated_at,
     )
 

@@ -62,6 +62,12 @@ Un pack ne doit pas dépasser 5 Mo.
 3. Complétez la **Saisie manuelle** (nombre de constructeurs, objets magiques, événements du jeu ;
    le plan ne lit aucune ressource) : ce que l'export ne contient pas reste « inconnu » tant que vous ne le saisissez
    pas, jamais compté comme zéro.
+   Si vous avez le **Pass or**, cochez « J'ai le Pass or » dans cette saisie : indiquez la réduction
+   de durée des ouvriers et celle du laboratoire (en %, de 0 à 99) et la fin du Pass or, au format
+   `AAAA-MM-JJTHH:MM` dans le fuseau de vos horaires. Le plan réduit alors, dans les deux villages,
+   la durée des améliorations d'ouvriers et des recherches du laboratoire lancées avant cette date ;
+   le Pass or ne réduit que des durées. Enregistrez d'abord vos horaires dans **Réglages** : la date
+   de fin se lit dans leur fuseau.
 4. Renseignez vos horaires dans **Réglages**, puis calculez votre plan dans **Que faire
    maintenant ?**.
 
@@ -163,6 +169,24 @@ recommande aucune option, et rien n'est enregistré.
 - Toutes ces dates sont des estimations, qui changent avec votre export, votre saisie manuelle et
   vos horaires. La comparaison de la page `/hdv` repose sur des plans simulés, établis sur le dernier
   plan calculé.
+
+## Modes de connexion et règle « aucun ouvrier inactif »
+
+Les Réglages (section « Connexions ») et le formulaire de scénario proposent quatre modes :
+« Interdire les fins pendant le sommeil », « Tolérer une inactivité limitée », « Priorité à la
+progression » et « Minimiser les connexions ».
+
+Seul le mode strict (« Interdire les fins pendant le sommeil ») garantit la règle « aucun ouvrier
+inactif » : quand une amélioration prête peut être lancée tout de suite et finir éveillé, le plan la
+lance. La garantie tolère 15 minutes d'attente évitable (par exemple pour rejoindre une connexion
+déjà prévue).
+
+Dans les trois autres modes (« Tolérer une inactivité limitée », « Priorité à la progression » et
+« Minimiser les connexions »), un ouvrier peut attendre quand le plan simulé y gagne, par exemple pour
+regrouper des connexions.
+
+La garantie porte sur un lancement possible tout de suite, pas sur toute inactivité : même en mode
+strict, un ouvrier peut attendre un prérequis ou la fin du sommeil.
 
 ## Accès depuis le réseau local (`CLASHPILOT_HOST`)
 

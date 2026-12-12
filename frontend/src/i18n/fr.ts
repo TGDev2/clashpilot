@@ -319,6 +319,8 @@ export const fr = {
     title: "Saisie manuelle",
     hint: "Ce que l'export ne contient pas. Un champ vide reste inconnu : il n'est jamais envoyé comme 0.",
     needVillage: "Importez d'abord un village pour saisir ses valeurs.",
+    readFailed: "La saisie enregistrée n'a pas pu être lue.",
+    retry: "Réessayer",
     builders: "Nombre de constructeurs",
     builderBaseBuilders: "Ouvriers de la base",
     eventVillage: "Village de l'événement",
@@ -345,6 +347,18 @@ export const fr = {
     removeEvent: "Retirer cet événement",
     eventIncomplete: "Chaque événement a besoin d'un nom, d'un début et d'une fin après le début.",
     eventPercent: "Une réduction ne peut pas dépasser 100 %.",
+    goldPassTitle: "Pass or",
+    goldPassHint:
+      "Réductions de durée du Pass or, pour les deux villages : le plan en tient compte pour les améliorations lancées avant sa fin.",
+    goldPassOwned: "J'ai le Pass or",
+    goldPassBuilders: "Réduction de durée des ouvriers (%)",
+    goldPassLab: "Réduction de durée du laboratoire (%)",
+    goldPassEnd: "Fin du Pass or",
+    goldPassEndHint: "AAAA-MM-JJTHH:MM, dans le fuseau de vos horaires.",
+    goldPassPercent: "Une réduction du Pass or est un entier de 0 à 99.",
+    goldPassEndRequired: "Indiquez la date de fin du Pass or.",
+    goldPassNeedSchedule:
+      "Enregistre d'abord tes horaires dans les Réglages : la date de fin du Pass or se lit dans leur fuseau.",
     lanes: {
       builder: "Constructeurs",
       lab: "Laboratoire",
@@ -478,6 +492,16 @@ export const fr = {
     localHint: "AAAA-MM-JJTHH:MM:SS",
     invalidLocal: "Indiquez la date au format AAAA-MM-JJTHH:MM:SS.",
     policy: "Politique de connexion",
+    modeHelp: {
+      strict:
+        "Aucun ouvrier ne reste inactif quand une amélioration peut être lancée tout de suite.",
+      tolerance:
+        "Un ouvrier peut rester inactif si attendre regroupe tes connexions ou améliore le plan.",
+      progress:
+        "Un ouvrier peut rester inactif si attendre regroupe tes connexions ou améliore le plan.",
+      min_logins:
+        "Un ouvrier peut rester inactif si attendre regroupe tes connexions ou améliore le plan.",
+    },
     modes: {
       strict: "Interdire les fins pendant le sommeil",
       tolerance: "Tolérer une inactivité limitée",

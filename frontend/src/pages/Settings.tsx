@@ -446,10 +446,19 @@ export function Settings() {
             >
               <RadioLabel className="sr-only">{fr.settings.policy}</RadioLabel>
               {MODES.map((mode) => (
-                <Radio key={mode} value={mode} className="flex items-center gap-2 text-sm">
-                  <span aria-hidden="true" className="size-3 rounded-full border border-signal" />
-                  {fr.settings.modes[mode]}
-                </Radio>
+                <div key={mode}>
+                  <Radio
+                    value={mode}
+                    aria-describedby={`mode-help-${mode}`}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    <span aria-hidden="true" className="size-3 rounded-full border border-signal" />
+                    {fr.settings.modes[mode]}
+                  </Radio>
+                  <p id={`mode-help-${mode}`} className="ml-5 text-xs text-mist">
+                    {fr.settings.modeHelp[mode]}
+                  </p>
+                </div>
               ))}
             </RadioGroup>
             {draft.mode === "tolerance" && (

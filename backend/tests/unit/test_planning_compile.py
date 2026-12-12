@@ -10,6 +10,7 @@ import pytest
 from clashpilot.gamedata.pack import GamePack, load_pack
 from clashpilot.ingest.state import ManualState, RunningJob, SnapshotItem, VillageSnapshot
 from clashpilot.planning.compile import MissingInputError, compile_problem
+from clashpilot.planning.service import DEFAULT_OBJECTIVE, input_hash
 from clashpilot.schedule.profile import ScheduleProfile
 
 NOW = 1_781_078_400
@@ -214,3 +215,55 @@ def test_a_running_town_hall_sets_the_default_target_after_it() -> None:
     assert set(tasks) == {"100:0:3", "400:0:2", "400:0:3"}
     assert tasks["100:0:3"].requires == ("100:0:2",)
     assert tasks["400:0:2"].requires == ("100:0:2",)
+
+
+GOLD_END = NOW + 5 * 3600
+
+
+def gold_pass(builder: int, lab: int, end: int = GOLD_END) -> dict[str, int]:
+    return {"builder_duration_pct": builder, "lab_duration_pct": lab, "end": end}
+
+
+def modifiers_of(typed: ManualState, **options: Any) -> list[tuple[int, int, str, int]]:
+    game = pack([item(CANNON)], [row(CANNON, lvl) for lvl in (1, 2)])
+    problem = compiled(village((TH, 3, 1), (CANNON, 1, 1)), game, typed=typed, **options)
+    return [(m.start, m.end, m.lane, m.duration_pct) for m in problem.modifiers]
+
+
+def test_a_gold_pass_gives_a_modifier_per_reduced_lane_in_either_village() -> None:
+    typed = manual(gold_pass=gold_pass(80, 50))
+    expected = [(NOW, GOLD_END, "builder", 80), (NOW, GOLD_END, "lab", 50)]
+    assert modifiers_of(typed) == expected
+    assert modifiers_of(typed, base="builder") == expected
+
+
+def test_a_gold_pass_lane_at_100_percent_adds_nothing() -> None:
+    assert modifiers_of(manual(gold_pass=gold_pass(100, 60))) == [(NOW, GOLD_END, "lab", 60)]
+    assert modifiers_of(manual(gold_pass=gold_pass(100, 100))) == []
+
+
+def test_an_ended_gold_pass_adds_nothing() -> None:
+    assert modifiers_of(manual(gold_pass=gold_pass(80, 80, end=NOW))) == []
+    assert modifiers_of(manual(gold_pass=gold_pass(80, 80, end=NOW - 1))) == []
+
+
+def test_the_gold_pass_follows_the_manual_events_in_the_modifiers() -> None:
+    event = {"label": "Bonus", "start": NOW, "end": GOLD_END, "lane": "builder", "duration_pct": 50}
+    typed = manual(events=[event], gold_pass=gold_pass(80, 100))
+    assert modifiers_of(typed) == [(NOW, GOLD_END, "builder", 50), (NOW, GOLD_END, "builder", 80)]
+
+
+def test_the_input_hash_changes_with_the_gold_pass() -> None:
+    game = pack([item(CANNON)], [row(CANNON, lvl) for lvl in (1, 2)])
+    snapshot = village((TH, 3, 1), (CANNON, 1, 1))
+
+    def digest(typed: ManualState) -> str:
+        problem = compiled(snapshot, game, typed=typed)
+        return input_hash(problem, DEFAULT_OBJECTIVE, "rollout", "repro", 0)
+
+    plain = digest(manual())
+    assert digest(manual(gold_pass=gold_pass(80, 100))) != plain
+    assert digest(manual(gold_pass=gold_pass(80, 100, end=GOLD_END + 1))) != digest(
+        manual(gold_pass=gold_pass(80, 100))
+    )
+    assert digest(manual(gold_pass=None)) == plain
