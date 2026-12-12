@@ -1,0 +1,15 @@
+{
+  "id": "solver-window",
+  "theme": "solver",
+  "title": "Fenêtre du solveur CP-SAT et seuil de taille du modèle",
+  "hypothesis": "Sans la chaîne de stock, le modèle CP-SAT est plus léger : une fenêtre plus longue (28 jours au lieu de 14) ou un seuil max_candidates plus haut (au-delà de 200 000 couples) tient dans le même temps déterministe de 20 et améliore la qualité des plans cpsat et auto.",
+  "changes": [
+    "PlannerConfig.solver_window_days : 14 -> 28 (seuil max_candidates inchangé à 200 000), commit b81f24c, retiré par 7ddd707"
+  ],
+  "baseline": "baseline.json",
+  "candidate": "candidate.json",
+  "verdict": "abandon",
+  "kept": false,
+  "pinned_changes": [],
+  "notes": "Valeurs essayées en sondage (cpsat seul, sur home-small-strict, home-events-strict, home-large-strict, home-xlarge-progress, home-magic-items) : fenêtre 14 j / seuil 200 000 (référence), 28 j / 200 000, 14 j / 1 000 000, 28 j / 1 000 000. 14 j / 1 000 000 rend le modèle complet sur home-large-strict (158 352 couples) et home-xlarge-progress (249 492) : le solveur n'y dépasse pas le plan rollout (connexions par jour 6,18 -> 6,88, fins pendant le sommeil 72 -> 92) et prend 60 s et 86 s au lieu de 40 s et 53 s. 28 j / 1 000 000 dégrade home-events-strict (fin d'objectif plus tardive de 13 jours, inactivité x2,8) et home-magic-items rend un plan refusé par le simulateur (solver_invalid_plan) en 343 s. Seule la valeur 28 j / 200 000 a été mesurée en entier (cpsat et auto, dix scénarios, une passe). Verdict partiel abandon : 25 mesures meilleures mais 10 moins bonnes. Dégradées : proof.gap de home-small-strict (0,011172 -> 0,011174) et de builder-small-strict (0,016286 -> 0,016293), cpsat et auto ; idle_s.builder de home-large-strict (1 335 600 -> 1 353 600), cpsat et auto ; sleep_ends de home-xlarge-progress (72 -> 74), cpsat et auto ; planned de home-events-strict cpsat (58 -> 56) et ses logins_per_day (3,40 -> 3,68). Les gains (home-events-strict, home-war-cwl, home-magic-items) viennent de ce que leur modèle de 28 jours dépasse 200 000 couples et passe en créneaux restreints : le solveur n'y garde que les créneaux du plan rollout, sans borne. Sur les petits scénarios, le modèle double (38 220 -> 81 564 couples sur home-small-strict) pour le même plan, 40 % plus lentement. Le changement est retiré : le défaut reste 14 jours, le seuil 200 000."
+}
