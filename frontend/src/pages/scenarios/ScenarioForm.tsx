@@ -235,6 +235,9 @@ export function ScenarioForm({
             onChange={set("mode")}
             options={MODES.map((mode) => [mode, fr.scenarios.modes[mode]] as const)}
           />
+          <p className="text-xs text-mist">
+            {fr.settings.modeHelp[(get("mode") || "strict") as Mode]}
+          </p>
           <TextInput
             label={fr.scenarios.tolerance}
             type="number"

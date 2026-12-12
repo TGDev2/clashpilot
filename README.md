@@ -170,6 +170,24 @@ recommande aucune option, et rien n'est enregistré.
   vos horaires. La comparaison de la page `/hdv` repose sur des plans simulés, établis sur le dernier
   plan calculé.
 
+## Modes de connexion et règle « aucun ouvrier inactif »
+
+Les Réglages (section « Connexions ») et le formulaire de scénario proposent quatre modes :
+« Interdire les fins pendant le sommeil », « Tolérer une inactivité limitée », « Priorité à la
+progression » et « Minimiser les connexions ».
+
+Seul le mode strict (« Interdire les fins pendant le sommeil ») garantit la règle « aucun ouvrier
+inactif » : quand une amélioration prête peut être lancée tout de suite et finir éveillé, le plan la
+lance. La garantie tolère 15 minutes d'attente évitable (par exemple pour rejoindre une connexion
+déjà prévue).
+
+Dans les trois autres modes (« Tolérer une inactivité limitée », « Priorité à la progression » et
+« Minimiser les connexions »), un ouvrier peut attendre quand le plan simulé y gagne, par exemple pour
+regrouper des connexions.
+
+La garantie porte sur un lancement possible tout de suite, pas sur toute inactivité : même en mode
+strict, un ouvrier peut attendre un prérequis ou la fin du sommeil.
+
 ## Accès depuis le réseau local (`CLASHPILOT_HOST`)
 
 Par défaut le serveur n'écoute que `127.0.0.1` : seul cet ordinateur y accède. Pour l'ouvrir depuis

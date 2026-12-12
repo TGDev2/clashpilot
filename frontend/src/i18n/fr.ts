@@ -492,6 +492,16 @@ export const fr = {
     localHint: "AAAA-MM-JJTHH:MM:SS",
     invalidLocal: "Indiquez la date au format AAAA-MM-JJTHH:MM:SS.",
     policy: "Politique de connexion",
+    modeHelp: {
+      strict:
+        "Aucun ouvrier ne reste inactif quand une amélioration peut être lancée tout de suite.",
+      tolerance:
+        "Un ouvrier peut rester inactif si attendre regroupe tes connexions ou améliore le plan.",
+      progress:
+        "Un ouvrier peut rester inactif si attendre regroupe tes connexions ou améliore le plan.",
+      min_logins:
+        "Un ouvrier peut rester inactif si attendre regroupe tes connexions ou améliore le plan.",
+    },
     modes: {
       strict: "Interdire les fins pendant le sommeil",
       tolerance: "Tolérer une inactivité limitée",
