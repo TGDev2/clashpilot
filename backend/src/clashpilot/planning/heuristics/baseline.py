@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -271,15 +271,19 @@ class State:
                 return True
         return False
 
-    def complete(self) -> None:
-        """Finish the plan with the base policy."""
+    def complete(self, visit: Callable[[State], None] | None = None) -> None:
+        """Finish the plan with the base policy; `visit` sees the state after each step."""
         while self.t < self.problem.horizon_end:
             if self.start_first_allowed():
+                if visit is not None:
+                    visit(self)
                 continue
             following = self.next_point(self.t)
             if following is None:
                 return
             self.advance(following)
+            if visit is not None:
+                visit(self)
 
 
 def finish(

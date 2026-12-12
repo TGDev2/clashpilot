@@ -18,6 +18,13 @@ budget is spent, the base policy finishes the plan without further decisions. Ev
 candidate is recorded in the trace, and `chosen` is the best score, ties broken by task id, the
 wait candidate last. All sorts are stable: two identical runs give the same plan and trace.
 
+A completion is reused: the first `REUSE_DEPTH` states it passes through are kept with its score,
+and a candidate reaching one of them later in the run takes that score without completing again.
+It still counts as one evaluation, so the budget, the plan and the trace are those of a run that
+completes every candidate. Two states with the same instant, last start and planned
+(task, start, end) rows complete alike: slot numbers and the order of equal starts do not change
+the rest of the base policy.
+
 `replay_trace` rebuilds a trace for a plan another engine produced (E10): one decision per distinct
 start instant of the plan, the first `MAX_REPLAY_DECISIONS` at most, whose `chosen` is the plan's
 own assignment at that instant, scored like any candidate, next to the other ready tasks.
@@ -41,11 +48,20 @@ from clashpilot.planning.simulate import simulate
 
 ENGINE = "rollout"
 MAX_REPLAY_DECISIONS = 20
+REUSE_DEPTH = 8
 _EMPTY_PROOF = Proof(kind="heuristic", objective=0.0)
+
+_Reached = tuple[int, int | None, frozenset[tuple[str, int, int]]]
 
 
 def _choice_key(candidate: Candidate) -> tuple[float, bool, str]:
     return (-candidate.score, candidate.task_id is None, candidate.task_id or "")
+
+
+def _reached(state: State) -> _Reached:
+    """What decides the rest of a base-policy completion from `state`."""
+    rows = frozenset((a.task_id, a.start, a.end) for a in state.assignments)
+    return (state.t, state.last_start, rows)
 
 
 class RolloutPlanner:
@@ -72,6 +88,7 @@ class _Run:
         self.state = State(problem)
         self.tasks: dict[str, Task] = {task.id: task for task in problem.tasks}
         self.trace: list[Decision] = []
+        self.completed: dict[_Reached, float] = {}
 
     # ----------------------------------------------------------------- evaluation
 
@@ -79,10 +96,22 @@ class _Run:
         """Score of the plan the base policy completes after `candidate`."""
         trial = self.state.clone()
         self.apply(trial, candidate)
-        trial.complete()
-        plan = Plan(assignments=tuple(trial.assignments), engine=ENGINE, proof=_EMPTY_PROOF)
         self.budget -= 1
-        return score(simulate(self.problem, plan, self.reference), self.objective, self.problem)
+        passed = [_reached(trial)]
+        known = self.completed.get(passed[0])
+        if known is not None:
+            return known
+
+        def visit(state: State) -> None:
+            if len(passed) < REUSE_DEPTH:
+                passed.append(_reached(state))
+
+        trial.complete(visit)
+        plan = Plan(assignments=tuple(trial.assignments), engine=ENGINE, proof=_EMPTY_PROOF)
+        value = score(simulate(self.problem, plan, self.reference), self.objective, self.problem)
+        for reached in passed:
+            self.completed.setdefault(reached, value)
+        return value
 
     def apply(self, state: State, candidate: Candidate) -> None:
         if candidate.task_id is None:
