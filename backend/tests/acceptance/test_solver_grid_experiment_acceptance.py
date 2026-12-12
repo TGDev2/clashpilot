@@ -52,10 +52,22 @@ Readings fixed here:
   (the code measured after it), so that later tasks cannot change this reading. A field whose
   default differs, or that is gone, must be named in one entry of `pinned_changes` that also holds
   its old value (and its new value when the field still exists). A number is found written as
-  Python prints it, or without its `.0`. The proof scope text and precise plans are only checked by
-  the human reader (see the task report).
+  Python prints it, or without its `.0`.
+- "a proof scope text pinned by an existing test that changed": in each Python file of
+  `backend/tests` that exists at the `commit` of the `baseline` measure and that git shows modified
+  or deleted at the commit that added the experiment file (`HEAD` while git does not hold that
+  file yet), the string constants, docstrings aside, that hold one of the words the frozen solver
+  test reads in a scope ("fenêtre", "grille", "restreint"). A constant of the first commit that is
+  gone at the second is an old value: one entry of `pinned_changes` must hold it as written,
+  together with one of the constants of that kind the file gained (its new value) when it gained
+  any. Both commits are fixed by the experiment, so later tasks cannot change this reading.
+  Precise plans are only checked by the human reader (see the task report).
 - "those same plans": the two `POST plans` answers of the determinism test, per engine; the plans
   of one engine are computed once for the tests of this file that read them.
+- "stays deterministic", "whatever the grid": these guarantees speak of the solver the experiment
+  leaves (the change kept, or removed). Each of their tests first judges the plans of the code as
+  it is, so a broken solver is named by its own assertion, then requires the recorded experiment:
+  it is red until the experiment is done.
 - "in strict mode": `home-small-strict` carries the policy mode `strict` in its `schedule.json`.
 - "the windows read by `GET .../schedule/preview`": the answer of that route on the same
   application, asked over 366 days (the route's maximum) from the scenario clock; every window is
@@ -70,8 +82,9 @@ Readings fixed here:
 Every helper that decides something is first checked on what the repository already holds:
 `before.json` for the measure readers, `home-small-strict` for the strict reading and for the
 window readers (its own preview, and the plan of an engine this experiment does not touch), the
-current `HEAD` for the `PlannerConfig` reader and an empty experiments folder for the command
-runner.
+history of the repository for the git readers (the commit that recorded `solver-window`, and the
+commit that last modified `tests/unit/test_planning_solver.py`) and an empty experiments folder
+for the command runner.
 """
 
 from __future__ import annotations
@@ -94,7 +107,17 @@ BEFORE = ROOT / "docs" / "bench" / "before.json"
 EXPERIMENTS = ROOT / "docs" / "bench" / "experiments"
 EXPERIMENT_ID = "solver-grid"
 EXPERIMENT = EXPERIMENTS / f"{EXPERIMENT_ID}.json"
+EXPERIMENT_FILE = f"docs/bench/experiments/{EXPERIMENT_ID}.json"
 REGISTRY = "backend/src/clashpilot/planning/registry.py"
+TESTS = "backend/tests"
+SCOPE_WORDS = ("fenêtre", "grille", "restreint")
+
+# Witnesses read in the history: the commit that recorded the solver-window experiment, and the
+# commit that modified the unit tests of the solver (the proof scope texts they pin did not move).
+RECORDED_WINDOW = "0fbbe60d9fd7de221c8d16c80cc35f8cb5cd7f92"
+SOLVER_TESTS = "backend/tests/unit/test_planning_solver.py"
+SOLVER_TESTS_MODIFIED = "71b35d9283891e8715ad43fcf4a41fabb948870a"
+PINNED_SCOPE = "fenêtre 3 j, grille 5 min, objectif discrétisé"
 
 SOLVER_ENGINES = ("cpsat", "auto")
 OTHER_ENGINES = ("rollout", "baseline")
@@ -130,9 +153,9 @@ def described(result: subprocess.CompletedProcess[str]) -> str:
     return f"exit {result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
 
 
-def git_show(commit: str, path: str) -> str | None:
-    done = subprocess.run(
-        ["git", "show", f"{commit}:{path}"],
+def git(*arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-c", "core.quotepath=off", *arguments],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -141,7 +164,31 @@ def git_show(commit: str, path: str) -> str | None:
         timeout=19,
         check=False,
     )
+
+
+def git_show(commit: str, path: str) -> str | None:
+    done = git("show", f"{commit}:{path}")
     return done.stdout if done.returncode == 0 else None
+
+
+def git_lines(*arguments: str) -> list[str]:
+    done = git(*arguments)
+    assert done.returncode == 0, described(done)
+    return [line.strip() for line in done.stdout.splitlines() if line.strip()]
+
+
+def added_commit(path: str) -> str | None:
+    """The commit that first added `path`; None while git does not hold the file."""
+    commits = git_lines("log", "--diff-filter=A", "--format=%H", "--", path)
+    return commits[-1] if commits else None
+
+
+def changed_tests(old: str, new: str) -> list[str]:
+    """The Python files of `backend/tests` at `old` that `new` modified or deleted."""
+    names = git_lines(
+        "diff", "--name-only", "--no-renames", "--diff-filter=MD", old, new, "--", TESTS
+    )
+    return sorted(name for name in names if name.endswith(".py"))
 
 
 # --------------------------------------------------------------------------- measure files
@@ -290,6 +337,37 @@ def measure_commit(role: str) -> str:
     commit = measure(role).get("commit")
     assert isinstance(commit, str) and commit, f"the `{role}` measure records no commit"
     return commit
+
+
+# --------------------------------------------------------------------------- pinned scope texts
+
+
+def scope_texts(source: str | None) -> set[str]:
+    """The string constants of a test source that hold a scope word, docstrings aside."""
+    if source is None:
+        return set()
+    tree = ast.parse(source)
+    owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, owners) and node.body and isinstance(node.body[0], ast.Expr)
+    }
+    return {
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
+        and any(word in node.value.lower() for word in SCOPE_WORDS)
+    }
+
+
+def unlisted_scope_texts(old: set[str], new: set[str], entries: list[str]) -> list[str]:
+    """The scope texts gone from `old` that no entry holds with one of those `new` gained."""
+    gained = sorted(new - old)
+    needles = [gained] if gained else []
+    return [text for text in sorted(old - new) if not lists(entries, [text], *needles)]
 
 
 # --------------------------------------------------------------------------- the API in process
@@ -450,10 +528,36 @@ def test_the_strict_reading_sees_home_small_strict() -> None:
     assert "home-small-progress" not in found
 
 
-def test_the_planner_config_reader_reads_head() -> None:
-    defaults = config_defaults("HEAD")
-    assert "solver_window_days" in defaults
+def test_the_planner_config_reader_reads_a_commit() -> None:
+    defaults = config_defaults(RECORDED_WINDOW)
+    assert defaults["solver_window_days"] == 14
     assert "solver_max_deterministic_time" in defaults
+
+
+def test_the_git_readers_read_the_history() -> None:
+    assert added_commit("docs/bench/experiments/solver-window.json") == RECORDED_WINDOW
+    assert added_commit("docs/bench/experiments/never-recorded.json") is None
+    before_it = f"{SOLVER_TESTS_MODIFIED}~1"
+    assert SOLVER_TESTS in changed_tests(before_it, SOLVER_TESTS_MODIFIED)
+    assert changed_tests(RECORDED_WINDOW, RECORDED_WINDOW) == []
+    old = scope_texts(git_show(before_it, SOLVER_TESTS))
+    new = scope_texts(git_show(SOLVER_TESTS_MODIFIED, SOLVER_TESTS))
+    assert PINNED_SCOPE in old
+    assert unlisted_scope_texts(old, new, []) == []
+    assert scope_texts(git_show(RECORDED_WINDOW, "backend/tests/never_written.py")) == set()
+
+
+def test_the_scope_reader_tells_a_listed_change_from_an_unlisted_one() -> None:
+    source = 'def check():\n    """fenêtre in a docstring."""\n    return ["{}", "other"]\n'
+    old = scope_texts(source.replace("{}", PINNED_SCOPE))
+    new = scope_texts(source.replace("{}", "fenêtre 3 j, grille 1 min"))
+    assert old == {PINNED_SCOPE}
+    assert unlisted_scope_texts(old, old, []) == []
+    assert unlisted_scope_texts(old, new, []) == [PINNED_SCOPE]
+    assert unlisted_scope_texts(old, new, [f"scope: {PINNED_SCOPE} -> other"]) == [PINNED_SCOPE]
+    listed = [f"scope: {PINNED_SCOPE} -> fenêtre 3 j, grille 1 min"]
+    assert unlisted_scope_texts(old, new, listed) == []
+    assert unlisted_scope_texts(old, set(), [f"scope {PINNED_SCOPE} removed"]) == []
 
 
 def test_the_mention_reader_finds_a_field_with_its_values() -> None:
@@ -608,6 +712,24 @@ def test_a_kept_experiment_lists_every_changed_planner_config_default() -> None:
     assert unlisted == [], f"changed PlannerConfig defaults missing from pinned_changes: {unlisted}"
 
 
+def test_a_kept_experiment_lists_every_changed_scope_text_of_an_existing_test() -> None:
+    doc = experiment()
+    if not kept():
+        pytest.skip("solver-grid is abandoned")
+    entries = doc.get("pinned_changes")
+    assert isinstance(entries, list) and all(isinstance(e, str) for e in entries), entries
+    old = measure_commit("baseline")
+    new = added_commit(EXPERIMENT_FILE) or "HEAD"
+    unlisted = {}
+    for path in changed_tests(old, new):
+        texts = unlisted_scope_texts(
+            scope_texts(git_show(old, path)), scope_texts(git_show(new, path)), entries
+        )
+        if texts:
+            unlisted[path] = texts
+    assert unlisted == {}, f"changed proof scope texts missing from pinned_changes: {unlisted}"
+
+
 # --------------------------------------------------------------------------- repro plans
 
 
@@ -617,6 +739,7 @@ def test_repro_plans_on_two_new_applications_are_identical(
     (first, _), (second, _) = repro_plans
     assert first["assignments"], "the scenario plan holds no assignment"
     assert rows(first) == rows(second)
+    experiment()
 
 
 def test_no_planned_assignment_of_those_plans_ends_during_sleep(
@@ -628,6 +751,7 @@ def test_no_planned_assignment_of_those_plans_ends_during_sleep(
         assert work, "the scenario plan holds no planned assignment"
         assert unjudged(work, scenario_clock()) == [], "the schedule preview does not reach them"
         assert sleep_enders(work, preview) == []
+    experiment()
 
 
 def test_no_planned_assignment_of_those_plans_starts_where_the_player_cannot_act(
@@ -639,6 +763,7 @@ def test_no_planned_assignment_of_those_plans_starts_where_the_player_cannot_act
         assert work, "the scenario plan holds no planned assignment"
         assert unjudged(work, scenario_clock()) == [], "the schedule preview does not reach them"
         assert blocked_starts(work, preview) == []
+    experiment()
 
 
 def test_no_text_of_those_plans_outside_the_proof_says_optimal(
@@ -648,3 +773,4 @@ def test_no_text_of_those_plans_outside_the_proof_says_optimal(
         outside = {key: value for key, value in plan.items() if key != "proof"}
         for text in strings(outside):
             assert not OPTIMAL.search(text), text
+    experiment()
