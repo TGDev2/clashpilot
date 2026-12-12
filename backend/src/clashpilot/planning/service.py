@@ -349,8 +349,11 @@ def input_hash(
 ) -> str:
     """The digest of the engine inputs; each plan option counts only when set, so the hashes of
     the plans without it stay what they were."""
+    problem_document = dataclasses.asdict(problem)
+    # Explanation data only: the storage requirements are already in the tasks' `requires`.
+    del problem_document["storage_requires"]
     document: dict[str, Any] = {
-        "problem": dataclasses.asdict(problem),
+        "problem": problem_document,
         "objective": dataclasses.asdict(objective),
         "engine": engine,
         "profile": profile,
@@ -593,18 +596,25 @@ def describe(
         warnings=tuple(warnings),
         reproducible=reproducible,
         body=body,
-        explanations=_explanations(problem, plan, sim, explanations),
+        explanations=_explanations(pack, problem, plan, sim, explanations),
         reliability=reliability(fictional=pack.data.fictional),
     )
 
 
 def _explanations(
+    pack: GamePack,
     problem: Problem,
     plan: Plan,
     sim: SimResult,
     kept: Mapping[str, dict[str, Any]] | None,
 ) -> dict[str, dict[str, Any]]:
-    explained = explain_plan(problem, plan, sim)
+    storages = {
+        int(required.split(":")[0])
+        for requires in problem.storage_requires.values()
+        for required in requires
+    }
+    names = {data_id: _name(pack, data_id) for data_id in sorted(storages)}
+    explained = explain_plan(problem, plan, sim, names)
     if kept:
         explained.update({name: kept[name] for name in explained if name in kept})
     return explained

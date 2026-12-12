@@ -1,0 +1,49 @@
+{
+  "tag": "#FICTIFGRENIER",
+  "timestamp": 1781074800,
+  "buildings": [
+    {
+      "data": 9120001,
+      "lvl": 2
+    },
+    {
+      "data": 9120002,
+      "lvl": 1,
+      "cnt": 2
+    },
+    {
+      "data": 9120004,
+      "lvl": 2
+    },
+    {
+      "data": 9120005,
+      "lvl": 1
+    },
+    {
+      "data": 9120006,
+      "lvl": 1
+    },
+    {
+      "data": 9120007,
+      "lvl": 1
+    },
+    {
+      "data": 9120008,
+      "lvl": 1
+    },
+    {
+      "data": 9120009,
+      "lvl": 1
+    }
+  ],
+  "traps": [],
+  "units": [],
+  "heroes": [],
+  "spells": [],
+  "pets": [],
+  "equipment": [],
+  "buildings2": [],
+  "traps2": [],
+  "units2": [],
+  "heroes2": []
+}

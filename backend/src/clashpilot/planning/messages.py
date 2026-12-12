@@ -17,6 +17,9 @@ TEMPLATES = {
     "chosen_score": "Score du plan complété avec ce choix : {value:.4f}.",
     "ahead_of_alternative": "Devance la meilleure autre option de {value:.4f} point(s) de score.",
     "wait_until": "Aucune amélioration ne doit démarrer avant la prochaine connexion prévue.",
+    "storage_required": (
+        "Demande d'abord {name} niveau {level} : son coût dépasse la capacité de stockage actuelle."
+    ),
     # advantages
     "unlocks": "Débloque {value} amélioration(s) suivante(s).",
     "ends_awake": "Se termine pendant une période d'éveil.",

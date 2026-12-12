@@ -14,6 +14,10 @@ is the score of SPEC section 4 linearised with exact rational coefficients when 
 taking the number of tasks of the starting plan as denominator. Every variable gets a hint from the
 starting plan.
 
+The bound of a `feasible` proof is the smaller of two: the one CP-SAT reached, and the one of
+`bound.py`, which prices the capacity of the lanes (`capacity_bound`). The model and the search do
+not read it.
+
 The returned plan is always the one the simulator validated (ADR-4): a solver plan the simulator
 refuses, or a solve ending without a solution, gives back the rollout plan with a warning. The proof
 says `optimal_window` only for an OPTIMAL status with both gap limits at zero on an unrestricted
@@ -38,6 +42,7 @@ from clashpilot.planning.model import Assignment, Plan, Problem, Proof, Task
 from clashpilot.planning.objective import Objective, score
 from clashpilot.planning.registry import PlannerConfig
 from clashpilot.planning.simulate import effective_duration, hero_blocked, simulate
+from clashpilot.planning.solver.bound import Lane, Option, priced_bound
 
 ENGINE = "cpsat"
 DAY_S = 86_400
@@ -47,6 +52,7 @@ INVALID_PLAN_WARNING = "solver_invalid_plan"
 NEIGHBOURS = 2  # start instants of the starting plan kept on each side in restricted mode
 SCALE_LIMIT = 10**9  # largest integer scale of the objective
 PROBING_SHARE = 20  # presolve probing gets at most 1/20 of the deterministic budget
+BOUND_BUCKET_S = 6 * 3600  # the capacity of a lane is priced per bucket of this length
 _SOLUTION_STATUSES = (cp_model.OPTIMAL, cp_model.FEASIBLE)
 
 
@@ -75,6 +81,9 @@ class _Vars:
     present: dict[str, Any] = field(default_factory=dict)
     groups: dict[str, list[_Group]] = field(default_factory=dict)
     scale: int = 1
+    constant: int = 0  # of the objective, in units of the scale
+    terms: list[tuple[int, Any]] = field(default_factory=list)  # objective: (weight, variable)
+    logins: list[Any] = field(default_factory=list)
     hints: list[tuple[Any, int]] = field(default_factory=list)
 
 
@@ -147,7 +156,8 @@ class CpSatPlanner:
         elif status == cp_model.OPTIMAL:
             proof = Proof("optimal_window", objective_value, objective_value, 0.0, builder.scope)
         else:
-            bound = solver.best_objective_bound / variables.scale
+            best = min(solver.best_objective_bound, builder.capacity_bound(variables))
+            bound = best / variables.scale
             gap = max(0.0, bound - objective_value)
             proof = Proof("feasible", objective_value, bound, gap, builder.scope)
         trace = replay_trace(problem, objective, config, draft)
@@ -365,8 +375,8 @@ class _Builder:
             variables.present[task.id] = present
         self._lanes(model, variables, hinted)
         self._precedence(model, variables)
-        logins = self._logins(model, variables, hinted)
-        self._objective(model, variables, hinted, logins)
+        variables.logins = self._logins(model, variables, hinted)
+        self._objective(model, variables, hinted, variables.logins)
         for var, value in variables.hints:
             model.add_hint(var, value)
         return model, variables
@@ -581,8 +591,53 @@ class _Builder:
                 scale = SCALE_LIMIT
                 break
         variables.scale = scale
-        expression = sum(round(coefficient * scale) * var for coefficient, var in terms)
-        model.maximize(expression + round(constant * scale))
+        variables.constant = round(constant * scale)
+        variables.terms = [(round(coefficient * scale), var) for coefficient, var in terms]
+        expression = sum(weight * var for weight, var in variables.terms)
+        model.maximize(expression + variables.constant)
+
+    def capacity_bound(self, variables: _Vars) -> int:
+        """An upper bound of the model objective that knows the capacity of the lanes.
+
+        A start variable keeps its weight. Any other variable counts at the end of its domain
+        that suits the objective, but for the logins of negative weight: the starts of one slot
+        each take a place of their lane there, so every start loses at least that weight divided
+        by the places of all the lanes.
+        """
+        key_of = {var.index: key for key, var in variables.x.items()}
+        login_of = {var.index for var in variables.logins}
+        weight_of: dict[tuple[str, int], int] = {}
+        constant = variables.constant
+        login = 0
+        for weight, var in variables.terms:
+            if var.index in key_of:
+                weight_of[key_of[var.index]] = weight
+            elif var.index in login_of and weight < 0:
+                login = weight
+            else:
+                domain = var.proto.domain
+                constant += weight * (domain[-1] if weight > 0 else domain[0])
+        tasks: dict[str, list[list[Option]]] = {}
+        for task in self.modelled:
+            found = self.candidates.get(task.id, [])
+            if found:
+                tasks.setdefault(task.lane, []).append(
+                    [Option(c.slot, c.size, weight_of.get((task.id, c.slot), 0)) for c in found]
+                )
+        places = sum(self.problem.lanes[lane] for lane in tasks)
+        share = -login // places if places else 0
+        lanes = {
+            lane: Lane(
+                capacity=self.problem.lanes[lane],
+                busy=self._busy(lane),
+                tasks=[
+                    [Option(o.slot, o.size, o.weight - share) for o in options] for options in found
+                ],
+            )
+            for lane, found in tasks.items()
+        }
+        bucket = max(1, BOUND_BUCKET_S // self.grid)
+        return priced_bound(lanes, constant, variables.scale, bucket)
 
     def _goal_terms(
         self,

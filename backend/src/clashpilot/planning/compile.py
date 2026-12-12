@@ -20,12 +20,15 @@ The journal of E11 comes in as a `JournalState`, already replayed by `planning.j
 apply after rule 2, so that the instances keep the ranks of the export and a started job keeps its
 task id: a job of the journal starts on an instance at the level before it, a fact about a job of
 the export changes its end (and keeps the start and slot an earlier plan gave it), and a job ended
-by `now` leaves its instance at `to_level`. The storage capacity stays the one of the export (its
-jobs ended by `now` included): the next import brings the new storage.
+by `now` leaves its instance at `to_level`. The storage capacity is the one of the owned storages
+at their finished level, journal jobs included.
 
-The problem is time only (ADR-T1): no resource is read nor required. The storage capacity only
-leaves out the levels the village cannot hold (`exceeds_storage`), through
-`clashpilot.planning.storage`.
+The problem is time only (ADR-T1): no resource is read nor required. A level beyond the storage
+capacity requires the storage upgrades that make it possible (ADR-T2, through
+`clashpilot.planning.storage`, after the candidates and before the cascade of exclusions); it is
+left out with `exceeds_storage` only when no set of upgrades reaches it, or when it lies on a
+cycle through such a requirement. `Problem.storage_requires` names those added requirements for
+the explanations; no engine reads it.
 """
 
 from __future__ import annotations
@@ -45,7 +48,7 @@ from clashpilot.planning.model import (
     Task,
     task_id,
 )
-from clashpilot.planning.storage import capacities, exceeds_storage
+from clashpilot.planning.storage import storage_prerequisites
 from clashpilot.schedule.expand import expand_windows
 from clashpilot.schedule.profile import ScheduleProfile
 
@@ -355,11 +358,9 @@ def _lane_owners(pack: GamePack, town_hall_id: int | None, base: Village) -> dic
 # --------------------------------------------------------------------------- candidates (rules 4-5)
 
 
-def _reason(item: Item, row: LevelRow | None, caps: Mapping[str, int]) -> str | None:
+def _reason(item: Item, row: LevelRow | None) -> str | None:
     if row is None:
         return MISSING_PACK_ROW
-    if exceeds_storage(row, caps):
-        return EXCEEDS_STORAGE
     if INSTANT_UPGRADE_TAG in item.tags:
         return INSTANT_UPGRADE
     return None
@@ -371,7 +372,6 @@ def _candidates(
     needs: _TownHallNeeds,
     target: int | None,
     town_hall_id: int | None,
-    caps: Mapping[str, int],
 ) -> dict[str, _Candidate]:
     def finished(data_id: int, level: int) -> bool:
         first = instances.get(data_id)
@@ -411,10 +411,98 @@ def _candidates(
                     category=item.category,
                     tags=tags,
                 )
-                candidates[task.id] = _Candidate(
-                    task, level - instance.base, _reason(item, row, caps)
-                )
+                candidates[task.id] = _Candidate(task, level - instance.base, _reason(item, row))
     return candidates
+
+
+def _with_storage(
+    pack: GamePack,
+    owned: Mapping[int, list[_Instance]],
+    candidates: Mapping[str, _Candidate],
+    now: int,
+) -> dict[str, tuple[str, ...]]:
+    """SPEC 4.2: a candidate the storage capacity cannot hold requires the storage upgrades
+    that make it possible, or is left out with `exceeds_storage` when none does; the levels of
+    a cycle through such a requirement are left out too. Returns the storage requirements
+    added to each candidate."""
+    storages = {(data_id, i.index): i.level for data_id, found in owned.items() for i in found}
+    upgrades = {name: c.task.duration_s for name, c in candidates.items() if c.reason is None}
+    for data_id, found in owned.items():
+        for instance in found:
+            if instance.job is not None:
+                name = task_id(data_id, instance.index, instance.job.to_level)
+                upgrades[name] = max(0, instance.job.finish_at - now)
+    pending = [name for name, c in candidates.items() if c.reason is None]
+    added: dict[str, tuple[str, ...]] = {}
+    for name, required in storage_prerequisites(pack, storages, upgrades, pending).items():
+        candidate = candidates[name]
+        if required is None:
+            candidate.reason = EXCEEDS_STORAGE
+            continue
+        added[name] = required
+        merged = sorted({*candidate.task.requires, *required})
+        candidate.task = replace(candidate.task, requires=tuple(merged))
+    for name in _storage_cycles(candidates, added):
+        candidates[name].reason = EXCEEDS_STORAGE
+        added.pop(name, None)
+    return added
+
+
+def _storage_cycles(
+    candidates: Mapping[str, _Candidate], added: Mapping[str, tuple[str, ...]]
+) -> set[str]:
+    """The candidates on a cycle of `requires` that holds a storage requirement (Tarjan)."""
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    path: list[str] = []
+    on_path: set[str] = set()
+    found: set[str] = set()
+
+    def follow(name: str) -> list[str]:
+        return [r for r in candidates[name].task.requires if r in candidates]
+
+    for root in sorted(candidates):
+        if root in index:
+            continue
+        # Iterative depth-first search: a pack may chain hundreds of levels.
+        stack: list[tuple[str, int]] = [(root, 0)]
+        index[root] = low[root] = len(index)
+        path.append(root)
+        on_path.add(root)
+        while stack:
+            name, position = stack[-1]
+            following = follow(name)
+            if position < len(following):
+                stack[-1] = (name, position + 1)
+                nxt = following[position]
+                if nxt not in index:
+                    index[nxt] = low[nxt] = len(index)
+                    path.append(nxt)
+                    on_path.add(nxt)
+                    stack.append((nxt, 0))
+                elif nxt in on_path:
+                    low[name] = min(low[name], index[nxt])
+                continue
+            stack.pop()
+            if stack:
+                parent = stack[-1][0]
+                low[parent] = min(low[parent], low[name])
+            if low[name] == index[name]:
+                component: set[str] = set()
+                while True:
+                    member = path.pop()
+                    on_path.discard(member)
+                    component.add(member)
+                    if member == name:
+                        break
+                looped = len(component) > 1 or name in follow(name)
+                if looped and any(
+                    required in component
+                    for member in component
+                    for required in added.get(member, ())
+                ):
+                    found |= component
+    return found
 
 
 def _cascade(candidates: Mapping[str, _Candidate], frozen_ids: set[str]) -> dict[str, str]:
@@ -597,11 +685,11 @@ def compile_problem(
     days.
 
     `journal` is what happened since the export (E11), already replayed: only its jobs are read.
-    No resource is read nor required; the caps of the export stay.
+    No resource is read nor required; a level beyond the storage capacity requires the storage
+    upgrades that make it possible (SPEC 4.2).
     """
     journal = journal if journal is not None else JournalState()
     exported = _owned_instances(snapshot, pack, now, base)
-    caps = capacities(pack, snapshot, base, now)
     owned, left = _apply_jobs(exported, journal.jobs, now, base)
     town_hall = next(
         (i for i in pack.data.items if TOWN_HALL_TAG in i.tags and i.village == base), None
@@ -625,7 +713,8 @@ def compile_problem(
     for data_id, fresh in unlocked.items():
         instances.setdefault(data_id, []).extend(fresh)
     needs = _TownHallNeeds(pack, town_hall_id)
-    candidates = _candidates(pack, instances, needs, target, town_hall_id, caps)
+    candidates = _candidates(pack, instances, needs, target, town_hall_id)
+    storage_requires = _with_storage(pack, owned, candidates, now)
 
     # Rule 8 (builders) is needed by rule 6 for the slots of the frozen jobs.
     builders: int | None
@@ -678,4 +767,7 @@ def compile_problem(
             if e.base == base
         ),
         excluded=tuple(excluded),
+        storage_requires={
+            task.id: storage_requires[task.id] for task in tasks if task.id in storage_requires
+        },
     )

@@ -147,8 +147,8 @@ def test_the_fix_keeps_objective_config_and_strategies(seed: int) -> None:
         "max_rollouts": 2000,
         "solver_window_days": 14,
         "solver_grid_s": 300,
-        "solver_max_deterministic_time": 20.0,
-        "solver_max_time_s": 60.0,
+        "solver_max_deterministic_time": 30.0,
+        "solver_max_time_s": 90.0,
     }
     loaded = json.loads(STRATEGIES.read_text(encoding="utf-8"))
     canonical = json.dumps(loaded, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

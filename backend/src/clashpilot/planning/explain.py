@@ -13,12 +13,16 @@ them, not free text only.
   `chosen.score - best.score`. `finish_delta_s` is the end the alternative task would have if
   started at its candidate start minus the simulated end of the chosen task; for a wait
   alternative it is the delay the wait puts on the start of the chosen task.
+- A task the compiler made wait for storage upgrades (`Problem.storage_requires`, SPEC 4.2) first
+  gets one `storage_required` reason per upgrade, naming the storage (`names`: data_id -> pack
+  name) and its level.
 - `reliability` is low on a fictional pack and high otherwise: the plan reads no resource (T06),
   so no resource lowers it.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from clashpilot.planning.messages import entry
@@ -71,6 +75,17 @@ def counterfactual(problem: Problem, decision: Decision, chosen_end: int) -> dic
     }
 
 
+def _storage_reasons(
+    problem: Problem, task: Task, names: Mapping[int, str]
+) -> list[dict[str, Any]]:
+    reasons = []
+    for required in problem.storage_requires.get(task.id, ()):
+        data_id, _, level = (int(part) for part in required.split(":"))
+        name = names.get(data_id, str(data_id))
+        reasons.append(entry("storage_required", required, name=name, level=level))
+    return reasons
+
+
 def _reasons(
     task: Task, decision: Decision | None, alternative: dict[str, Any] | None
 ) -> list[Any]:
@@ -88,8 +103,12 @@ def _reasons(
     return reasons
 
 
-def explain_plan(problem: Problem, plan: Plan, sim: SimResult) -> dict[str, dict[str, Any]]:
-    """Task id -> `{why, advantages, drawbacks, counterfactual}` for every planned assignment."""
+def explain_plan(
+    problem: Problem, plan: Plan, sim: SimResult, names: Mapping[int, str] | None = None
+) -> dict[str, dict[str, Any]]:
+    """Task id -> `{why, advantages, drawbacks, counterfactual}` for every planned assignment;
+    `names` gives the storages their pack name in the `storage_required` reasons."""
+    names = names if names is not None else {}
     tasks = {task.id: task for task in problem.tasks}
     decisions = _decisions_by_task(plan.trace)
     unlocked: dict[str, int] = {}
@@ -116,7 +135,12 @@ def explain_plan(problem: Problem, plan: Plan, sim: SimResult) -> dict[str, dict
             advantages.append(entry("ends_in_preferred", end))
 
         explained[task.id] = {
-            "why": {"reasons": _reasons(task, decision, alternative)},
+            "why": {
+                "reasons": [
+                    *_storage_reasons(problem, task, names),
+                    *_reasons(task, decision, alternative),
+                ]
+            },
             "advantages": advantages,
             "drawbacks": drawbacks,
             "counterfactual": alternative,
