@@ -73,8 +73,8 @@ Un pack ne doit pas dépasser 5 Mo.
 
 ## Base des ouvriers
 
-La base des ouvriers se planifie à part du village principal : ses ouvriers, son labo des étoiles,
-son or et son élixir ne sont pas partagés.
+La base des ouvriers se planifie à part du village principal : ses ouvriers et son labo des étoiles
+ne sont pas partagés.
 
 1. **Reconstruisez le pack de données** avec la commande ci-dessus, à partir d'un jeu de données qui
    contient le dossier `builder`, puis importez-le, activez-le et réimportez votre export. Un pack
@@ -112,6 +112,16 @@ Le plan ne suit pas vos ressources : c'est à vous de réunir ce qu'il faut pour
 - Les événements et le Pass or ne portent que des durées : aucune réduction de coût.
 - Le coût d'un niveau reste lisible dans la fiche d'un niveau (Données de jeu), et « Que faire maintenant ? » n'affiche aucun coût.
 
+## Prérequis de stockage
+
+Le plan ne suit pas vos ressources, mais il connaît la capacité de vos stockages. Quand le coût d'un
+niveau (lu dans le pack de données, corrections de niveau comprises) dépasse la capacité de stockage
+actuelle, ce niveau reçoit pour prérequis une ou plusieurs améliorations de stockage : le plan les
+place avant lui, en choisissant d'abord celle qui augmente le plus la capacité, puis la plus courte,
+parmi les stockages que vous possédez. **Que faire maintenant ?** l'explique : « Demande d'abord …
+son coût dépasse la capacité de stockage actuelle. ». Si aucune amélioration de stockage ne suffit,
+le niveau est écarté du plan avec la raison `exceeds_storage`.
+
 ## Préférences enregistrées
 
 Les choix de la page **Stratégie** (stratégie, composition, options de l'Hôtel de Ville) sont
@@ -123,7 +133,7 @@ se calcule comme avant.
 ## Mise à jour de la base et copie de sauvegarde
 
 Une mise à jour qui supprime des données de l'ancienne gestion des ressources (historique des
-stocks saisis, revenus, mode de farm) copie d'abord la base : au premier démarrage sur une base
+stocks saisis, revenus) copie d'abord la base : au premier démarrage sur une base
 déjà utilisée, le fichier `clashpilot.before-0012_drop_resources.db` (modèle
 `clashpilot.before-0012_*.db`) apparaît dans le dossier de données (`data/`, ou
 `CLASHPILOT_DATA_DIR`). La copie n'est faite qu'une fois et n'est jamais écrasée.
@@ -258,6 +268,34 @@ officielle absent ou refusé ». Créez alors une nouvelle clé pour la nouvelle
 `CLASHPILOT_COC_TOKEN` et relancez `npm start`. Sans clé, ou en attendant, ajoutez les guerres à la
 main dans la même section (début et fin en heure locale) : elles s'appliquent de la même façon.
 
+## Mesures avant/après
+
+Le banc de planification (`backend/planbench`) a mesuré les scénarios figés avant le chantier
+« sans ressources » et après lui, avec les mêmes moteurs et les mêmes empreintes de scénario. Le
+rapport complet, mesure par mesure, est dans `docs/bench/RAPPORT.md` ; il est généré, ne l'éditez
+pas à la main.
+
+```
+npm run bench -- run --quick                 # contrôle rapide
+npm run bench -- run --out ma-mesure.json    # mesure complète, environ une heure
+npm run bench -- compare docs/bench/before.json ma-mesure.json
+npm run bench -- report                      # régénère docs/bench/RAPPORT.md
+npm run bench -- report --check              # vérifie que le rapport est à jour
+```
+
+Ce qui a été gagné, et ce qui ne l'a pas été :
+
+- **Performance** : seul gain au sens du banc (un temps n'est meilleur qu'à la moitié) : `rollout`
+  sur `home-xlarge-progress`, de 21.474585 s à 9.860337 s. Les autres temps de `rollout` baissent
+  aussi, mais de moins de la moitié : le banc les classe inchangés. `cpsat` et `auto` sont plus
+  lents (jusqu'à x1.50), à cause du budget de calcul relevé, sans atteindre le double.
+- **Qualité de planification** : 22 mesures de plan sont meilleures et aucune n'est moins bonne,
+  surtout des écarts de preuve de `cpsat` plus serrés ; le plus net : `cpsat` planifie 59
+  améliorations au lieu de 58 sur `home-events-strict`. Tous les autres plans sont inchangés.
+- **Maintenabilité** : le code du moteur passe de 6525 à 5595 lignes ; le frontend en gagne 498,
+  des lignes de test (le code de l'application en perd), et figure à ce titre dans les régressions
+  du rapport, avec son explication.
+
 ## Vérification
 
 ```
@@ -265,15 +303,20 @@ npm run verify              # lint, types, tests unitaires et build (quelques mi
 node scripts/test-one.mjs <fichier>   # un seul fichier de test (.mjs, .py, .ts, .tsx)
 npm run e2e                 # parcours de bout en bout dans Chromium (Playwright, plus lent)
 npm run verify:full         # verify + tests lents + parcours de bout en bout
+npm run bench -- <commande> # banc de planification (voir « Mesures avant/après »)
+npm run demo                # serveur de démonstration sur un village fictif
 ```
 
-### Serveur de démonstration
+### Banc et serveur de démonstration
 
 `npm run demo` construit le frontend puis sert, sur `http://127.0.0.1:8770/`, l'application sur un
 village fictif (données de `e2e/fixtures`) avec un plan déjà calculé. Options : `--port N`,
-`--fail-manual` (la lecture de la saisie manuelle échoue), `--no-build`, `--dry-run`. Chaque lancement
-crée un dossier de données neuf sous `data/demo/`, ignoré par git, et le laisse en place : rien n'est
-supprimé automatiquement. Pour le vider, supprime-le à la main, serveur arrêté.
+`--fail-manual` (la lecture de la saisie manuelle échoue), `--no-build`, `--dry-run`.
+
+Le banc et le serveur de démonstration ne suppriment rien : chaque lancement de `run` ou de `local`
+du banc crée un dossier neuf sous `data/bench/tmp/`, chaque lancement de la démonstration un dossier
+de données neuf sous `data/demo/`, et les deux restent en place. Ces dossiers sont ignorés par git ;
+pour les vider, supprimez-les à la main, serveur arrêté.
 
 ## Mentions
 
