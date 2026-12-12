@@ -1,0 +1,14 @@
+[
+  {
+    "scenario": "maintainability",
+    "engine": "frontend",
+    "metric": "files",
+    "explanation": "Le dossier frontend/src compte 82 fichiers .ts/.tsx contre 80 : le code de l'application en perd 3 (60 contre 57, page Ressources, StockChart et panneau de ressources supprimés) et les fichiers de test en gagnent 5 (25 contre 20 : sept tests d'acceptation ajoutés par les tâches T05 à T18, deux fichiers supprimés avec les ressources). La mesure compte les tests ; le code livré a diminué."
+  },
+  {
+    "scenario": "maintainability",
+    "engine": "frontend",
+    "metric": "loc",
+    "explanation": "+498 lignes de code, entièrement dues aux tests : le code de l'application passe de 10308 à 9431 lignes (-877, dont les types générés de l'API 2895 -> 2603) tandis que les fichiers de test passent de 9220 à 10595 lignes (+1375, tests d'acceptation de l'absence des ressources, du Pass or, de la lecture de saisie échouée et de l'aide des modes). La mesure compte les tests ; elle n'est pas corrigée ici."
+  }
+]
