@@ -580,6 +580,7 @@ class _Builder:
             for y in logins:
                 terms.append((-per_login, y))
         constant += self._goal_terms(model, variables, hinted, terms, horizon)
+        self._finish_terms(model, variables, hinted, terms, horizon)
         terms = [(coefficient.limit_denominator(10**6), var) for coefficient, var in terms]
         constant = constant.limit_denominator(10**6)
 
@@ -682,6 +683,30 @@ class _Builder:
         terms.append((Fraction(-weight) / horizon, last))
         terms.append((Fraction(-2 * weight), any_missed))
         return Fraction(0)
+
+    def _finish_terms(
+        self,
+        model: cp_model.CpModel,
+        variables: _Vars,
+        hinted: Mapping[str, _Candidate],
+        terms: list[tuple[Fraction, Any]],
+        horizon: int,
+    ) -> None:
+        """Append the finish term: the last end of the planned tasks, from now, per horizon."""
+        weight = self.objective.finish
+        if not weight:
+            return
+        now = self.problem.now
+        known_end = max((a.end - now for a in self.fixed.values()), default=0)
+        latest = max((c.end - now for found in self.candidates.values() for c in found), default=0)
+        last = model.new_int_var(max(0, known_end), max(0, known_end, latest), "plan_end")
+        for task in self.modelled:
+            found = self.candidates.get(task.id, [])
+            if found:
+                model.add(last >= sum((c.end - now) * variables.x[task.id, c.slot] for c in found))
+        hint_last = max([known_end, *(c.end - now for c in hinted.values())])
+        variables.hints.append((last, max(0, hint_last)))
+        terms.append((Fraction(-weight) / horizon, last))
 
     # ----------------------------------------------------------------- solution
 
