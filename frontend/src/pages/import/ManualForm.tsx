@@ -537,30 +537,31 @@ export function ManualForm({ villageId }: { villageId: string | null }) {
             checked={goldPass.on}
             onChange={(on) => editGoldPass({ on })}
           />
-          {goldPass.on && (
-            <div className="grid max-w-lg gap-4 sm:grid-cols-2">
-              <TextInput
-                type="number"
-                min={0}
-                label={fr.manual.goldPassBuilders}
-                value={goldPass.builderCut}
-                onChange={(builderCut) => editGoldPass({ builderCut })}
-              />
-              <TextInput
-                type="number"
-                min={0}
-                label={fr.manual.goldPassLab}
-                value={goldPass.labCut}
-                onChange={(labCut) => editGoldPass({ labCut })}
-              />
-              <TextInput
-                label={fr.manual.goldPassEnd}
-                value={endText}
-                onChange={(end) => editGoldPass({ end })}
-                hint={fr.manual.goldPassEndHint}
-              />
-            </div>
-          )}
+          <div className="grid max-w-lg gap-4 sm:grid-cols-2">
+            <TextInput
+              type="number"
+              min={0}
+              disabled={!goldPass.on}
+              label={fr.manual.goldPassBuilders}
+              value={goldPass.builderCut}
+              onChange={(builderCut) => editGoldPass({ builderCut })}
+            />
+            <TextInput
+              type="number"
+              min={0}
+              disabled={!goldPass.on}
+              label={fr.manual.goldPassLab}
+              value={goldPass.labCut}
+              onChange={(labCut) => editGoldPass({ labCut })}
+            />
+            <TextInput
+              disabled={!goldPass.on}
+              label={fr.manual.goldPassEnd}
+              value={endText}
+              onChange={(end) => editGoldPass({ end })}
+              hint={fr.manual.goldPassEndHint}
+            />
+          </div>
         </div>
 
         <Button type="submit" isDisabled={villageId === null || busy}>

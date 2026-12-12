@@ -8,10 +8,19 @@ type InputProps = {
   type?: "text" | "number" | "datetime-local";
   hint?: string;
   min?: number;
+  disabled?: boolean;
 };
 
 /** A native labelled input: the label is the accessible name, the hint its description. */
-export function TextInput({ label, value, onChange, type = "text", hint, min }: InputProps) {
+export function TextInput({
+  label,
+  value,
+  onChange,
+  type = "text",
+  hint,
+  min,
+  disabled = false,
+}: InputProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (
@@ -23,10 +32,11 @@ export function TextInput({ label, value, onChange, type = "text", hint, min }: 
         id={id}
         type={type}
         min={min}
+        disabled={disabled}
         value={value}
         aria-describedby={hint === undefined ? undefined : hintId}
         onChange={(event) => onChange(event.currentTarget.value)}
-        className={inputClass}
+        className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
       />
       {hint !== undefined && (
         <p id={hintId} className="text-xs text-mist">
