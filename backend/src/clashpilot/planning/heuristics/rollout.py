@@ -12,9 +12,10 @@ now, at least one such immediate start is scored (added after the K best when no
 and the wait candidate is dropped; a deferred start is scored only if it is not later than the
 next point, which the wait candidate otherwise reaches first.
 
-The evaluations of one run never exceed `config.max_rollouts`: at each point only the K best ready
-tasks by ratio are scored, K being the remaining budget spread over the pending tasks; once the
-budget is spent, the base policy finishes the plan without further decisions. Every scored
+The evaluations of one run never exceed `config.max_rollouts`: at each point only K ready tasks
+are scored, K being the remaining budget spread over the pending tasks, taken from the ready tasks
+spread over items and lanes (`_spread`); once the budget is spent, the base policy finishes the
+plan without further decisions. Every scored
 candidate is recorded in the trace, and `chosen` is the best score, ties broken by task id, the
 wait candidate last. All sorts are stable: two identical runs give the same plan and trace.
 
@@ -46,6 +47,29 @@ _EMPTY_PROOF = Proof(kind="heuristic", objective=0.0)
 
 def _choice_key(candidate: Candidate) -> tuple[float, bool, str]:
     return (-candidate.score, candidate.task_id is None, candidate.task_id or "")
+
+
+def _spread(ready: list[Task]) -> list[Task]:
+    """`ready` (ratio order) with one task per item first, then taken lane by lane in turn.
+
+    The first task stays first, so the base policy's own choice is always among the K scored.
+    """
+    seen: set[int] = set()
+    first: list[Task] = []
+    rest: list[Task] = []
+    for task in ready:
+        (rest if task.data_id in seen else first).append(task)
+        seen.add(task.data_id)
+    by_lane: dict[str, list[Task]] = {}
+    for task in first + rest:
+        by_lane.setdefault(task.lane, []).append(task)
+    queues = list(by_lane.values())
+    return [
+        queue[i]
+        for i in range(max(map(len, queues), default=0))
+        for queue in queues
+        if i < len(queue)
+    ]
 
 
 class RolloutPlanner:
@@ -122,6 +146,7 @@ class _Run:
         state = self.state
         now = state.t
         limit = max(1, self.budget // max(1, len(state.pending)))
+        ready = _spread(ready)
         evaluated = ready[:limit]
         strict = self.problem.policy.mode == "strict"
         startable: list[Task] = []
