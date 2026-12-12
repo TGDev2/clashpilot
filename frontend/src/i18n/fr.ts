@@ -319,6 +319,8 @@ export const fr = {
     title: "Saisie manuelle",
     hint: "Ce que l'export ne contient pas. Un champ vide reste inconnu : il n'est jamais envoyé comme 0.",
     needVillage: "Importez d'abord un village pour saisir ses valeurs.",
+    readFailed: "La saisie enregistrée n'a pas pu être lue.",
+    retry: "Réessayer",
     builders: "Nombre de constructeurs",
     builderBaseBuilders: "Ouvriers de la base",
     eventVillage: "Village de l'événement",
