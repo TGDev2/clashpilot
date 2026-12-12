@@ -22,7 +22,6 @@ class Objective:
     logins: float = 0.0
     perturbation: float = 0.0
     preferred: float = 0.0
-    finish: float = 0.0
 
 
 def _discounted_value(sim: SimResult, problem: Problem, horizon: int) -> float:
@@ -50,12 +49,6 @@ def _goal_term(sim: SimResult, problem: Problem, horizon: int) -> float:
     return (last - problem.now) / horizon
 
 
-def _finish_term(sim: SimResult, problem: Problem, horizon: int) -> float:
-    """Last end of the planned tasks, from now, as a share of the horizon; 0 when none."""
-    last = max(sim.metrics.ends.values(), default=problem.now)
-    return max(0, last - problem.now) / horizon
-
-
 def score(sim: SimResult, objective: Objective, problem: Problem) -> float:
     """The weighted score of SPEC section 4; INVALID_SCORE for a plan that breaks a rule."""
     if not sim.valid:
@@ -77,5 +70,4 @@ def score(sim: SimResult, objective: Objective, problem: Problem) -> float:
         - objective.logins * logins_term
         - objective.perturbation * metrics.perturbation
         + objective.preferred * preferred_ratio
-        - objective.finish * _finish_term(sim, problem, horizon)
     )

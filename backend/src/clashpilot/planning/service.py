@@ -69,9 +69,7 @@ from clashpilot.schedule.profile import ScheduleProfile
 
 Profile = Literal["fast", "repro"]
 
-DEFAULT_OBJECTIVE = Objective(
-    value=1.0, idle=0.1, night=0.2, logins=0.05, preferred=0.1, finish=0.3
-)
+DEFAULT_OBJECTIVE = Objective(value=1.0, idle=0.1, night=0.2, logins=0.05, preferred=0.1)
 DEFAULT_HORIZON_DAYS = 90
 DEFAULT_PROFILE: Profile = "fast"
 AUTO_ENGINE = "auto"
