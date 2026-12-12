@@ -1213,6 +1213,6 @@
       "backend_tests": 1325,
       "frontend_files": 25
     },
-    "verify_seconds": null
+    "verify_seconds": 123.1
   }
 }

@@ -495,6 +495,7 @@ Plus petit est meilleur ; la durée de la vérification n'est une régression qu
 | backend.complexity_max | 34 | 33 | -1 |
 | frontend.files | 80 | 82 | +2 |
 | frontend.loc | 19528 | 20026 | +498 |
+| verify.verify_seconds | 99.6 | 123.1 | +23.5 |
 
 ## Régressions
 
