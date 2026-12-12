@@ -385,7 +385,9 @@ describe("Scénarios : description du mode choisi", () => {
     const user = await openPolicyOverlay();
     await user.selectOptions(screen.getByLabelText("Mode"), label);
 
-    const shown = await screen.findByText(text);
+    const shown = await screen.findByText(text).catch(() => {
+      throw new Error(`the scenario form shows no description for the mode "${label}"`);
+    });
     expect(isVisible(shown), `${label}: the description is hidden`).toBe(true);
     const other = text === STRICT_TEXT ? WAIT_TEXT : STRICT_TEXT;
     expect(screen.queryByText(other), `${label}: the description of the other kind`).toBeNull();
