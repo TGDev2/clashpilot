@@ -20,8 +20,8 @@ class PlannerConfig:
     max_rollouts: int = 2000
     solver_window_days: int = 14
     solver_grid_s: int = 300
-    solver_max_deterministic_time: float = 20.0
-    solver_max_time_s: float = 60.0
+    solver_max_deterministic_time: float = 30.0
+    solver_max_time_s: float = 90.0
 
 
 class Planner(Protocol):
