@@ -23,7 +23,8 @@ Guarantees:
   `NoFarmMode.acceptance.test.tsx`, `test_economy_events_removed_acceptance.py`,
   `NoEconomyAdvisor.acceptance.test.tsx`, `test_time_only_engine_acceptance.py`,
   `test_manual_state_time_only_acceptance.py`, `ManualTimeOnly.acceptance.test.tsx`) and the bench
-  test of T01 (`test_planning_bench_acceptance.py`); and the pack data of the fixtures (`cost`,
+  test of T01 (`test_planning_bench_acceptance.py`), the before/after report test of the last
+  task (`test_before_after_report_acceptance.py`); and the pack data of the fixtures (`cost`,
   `storage` rows, ignored rules).
 - The README has no section « Mode « je farme ce qu'il faut » » and carries a section « Ce que
   ClashPilot ne gère plus : les ressources » that says: the plan no longer delays an upgrade for
@@ -155,6 +156,7 @@ NAMED_EXCEPTIONS = frozenset(
         "backend/tests/acceptance/test_time_only_engine_acceptance.py",
         "backend/tests/acceptance/test_manual_state_time_only_acceptance.py",
         "frontend/src/acceptance/ManualTimeOnly.acceptance.test.tsx",
+        "backend/tests/acceptance/test_before_after_report_acceptance.py",
     }
 )
 PACK_FIXTURE_FOLDERS = ("backend/tests/fixtures/packs/", "e2e/fixtures/")
@@ -365,7 +367,7 @@ def test_the_bench_names_no_economy() -> None:
 
 def test_the_named_exceptions_are_the_only_ones() -> None:
     # nothing but the contract's files and the pack data of the fixtures is exempt
-    assert len(NAMED_EXCEPTIONS) == 12
+    assert len(NAMED_EXCEPTIONS) == 13
     for rel in NAMED_EXCEPTIONS:
         assert rel.startswith(("backend/tests/acceptance/", "frontend/src/acceptance/"))
     pack_fixtures = [
