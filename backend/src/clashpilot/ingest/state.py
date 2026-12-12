@@ -74,6 +74,15 @@ class ManualEvent(_Strict):
     base: Village = "home"
 
 
+class GoldPass(_Strict):
+    """The gold pass: percent of the duration of a task started before `end` (epoch seconds) on
+    the builder and the lab lanes, in both villages (100 = no effect). Duration only, ADR-T6."""
+
+    builder_duration_pct: int = Field(ge=1, le=100)
+    lab_duration_pct: int = Field(ge=1, le=100)
+    end: int = Field(gt=0)
+
+
 class ManualState(_Strict):
     """What neither the export nor the official API give and the player types in.
 
@@ -85,3 +94,4 @@ class ManualState(_Strict):
     builder_base_builders: int | None = Field(default=None, ge=0)
     magic_items: dict[str, int] = Field(default_factory=dict)
     events: list[ManualEvent] = Field(default_factory=list)
+    gold_pass: GoldPass | None = None

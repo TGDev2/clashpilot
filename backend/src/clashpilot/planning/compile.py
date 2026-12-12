@@ -537,6 +537,22 @@ def _cascade(candidates: Mapping[str, _Candidate], frozen_ids: set[str]) -> dict
     return out
 
 
+def _gold_pass_modifiers(manual: ManualState, now: int) -> tuple[Modifier, ...]:
+    """The gold pass as duration modifiers of the builder and lab lanes, whichever village is
+    compiled; one that has ended, or a 100 percent lane, adds nothing."""
+    gold_pass = manual.gold_pass
+    if gold_pass is None or gold_pass.end <= now:
+        return ()
+    return tuple(
+        Modifier(now, gold_pass.end, lane, pct)
+        for lane, pct in (
+            ("builder", gold_pass.builder_duration_pct),
+            ("lab", gold_pass.lab_duration_pct),
+        )
+        if pct != 100
+    )
+
+
 def _select(
     candidates: dict[str, _Candidate], frozen_ids: set[str], max_tasks: int
 ) -> tuple[list[Task], list[ExcludedTask]]:
@@ -761,10 +777,13 @@ def compile_problem(
             tolerance_s=rules.tolerance_minutes * 60,
             max_logins_per_day=rules.max_logins_per_day,
         ),
-        modifiers=tuple(
-            Modifier(e.start, e.end, e.lane, e.duration_pct)
-            for e in manual.events
-            if e.base == base
+        modifiers=(
+            *(
+                Modifier(e.start, e.end, e.lane, e.duration_pct)
+                for e in manual.events
+                if e.base == base
+            ),
+            *_gold_pass_modifiers(manual, now),
         ),
         excluded=tuple(excluded),
         storage_requires={
