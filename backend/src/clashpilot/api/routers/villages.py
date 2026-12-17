@@ -592,6 +592,49 @@ def _manual_out(village_id: str, manual: ManualState, updated_at: int | None) ->
     )
 
 
+GOLD_PASS_LABELS = {
+    "builder_duration_pct": "Pass or, durée des ouvriers",
+    "lab_duration_pct": "Pass or, durée du laboratoire",
+    "end": "Pass or, fin",
+}
+GOLD_PASS_EXPECTED = {
+    "builder_duration_pct": "un entier de 1 à 100 est attendu (pourcentage de la durée).",
+    "lab_duration_pct": "un entier de 1 à 100 est attendu (pourcentage de la durée).",
+    "end": ("un entier supérieur à 0 est attendu (secondes depuis le 1er janvier 1970)."),
+}
+
+
+def _gold_pass_problem(loc: tuple[int | str, ...], kind: str) -> str:
+    """One French line for an error under `gold_pass`, chosen from `loc` and `kind` only."""
+    if len(loc) == 1:
+        return "Pass or : un objet ou null est attendu."
+    key = str(loc[1])
+    if kind == "extra_forbidden":
+        return f"Pass or : clé inconnue « {key} »."
+    if key not in GOLD_PASS_LABELS:
+        return f"Pass or : clé inconnue « {key} »."
+    if kind == "missing":
+        return f"{GOLD_PASS_LABELS[key]} : valeur manquante."
+    return f"{GOLD_PASS_LABELS[key]} : {GOLD_PASS_EXPECTED[key]}"
+
+
+def _manual_problems(error: ValidationError) -> tuple[str, list[str]]:
+    """The message and the lines of a refused manual input: French for the gold pass."""
+    entries = error.errors()
+    lines: list[str] = []
+    for entry in entries:
+        loc = entry["loc"]
+        if loc and loc[0] == "gold_pass":
+            lines.append(_gold_pass_problem(loc, entry["type"]))
+        else:
+            lines.append(f"{'.'.join(str(part) for part in loc)}: {entry['msg']}")
+    only_gold_pass = bool(entries) and all(
+        entry["loc"] and entry["loc"][0] == "gold_pass" for entry in entries
+    )
+    message = "Le Pass or est invalide." if only_gold_pass else "La saisie manuelle est invalide."
+    return message, lines
+
+
 @router.put(
     "/{village_id}/manual",
     response_model=ManualOut,
@@ -613,13 +656,8 @@ def put_manual(
     try:
         manual = ManualState.model_validate(body)
     except ValidationError as error:
-        problems = [
-            f"{'.'.join(str(part) for part in entry['loc'])}: {entry['msg']}"
-            for entry in error.errors()
-        ]
-        raise ApiError(
-            422, "invalid_manual_state", "La saisie manuelle est invalide.", problems
-        ) from None
+        message, problems = _manual_problems(error)
+        raise ApiError(422, "invalid_manual_state", message, problems) from None
     now: int = request.app.state.clock()
     with open_db(_data_dir(request)) as connection:
         _require_village(connection, village_id)

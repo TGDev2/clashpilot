@@ -22,4 +22,9 @@ describe("resourceLabel", () => {
     expect(resourceLabel("gold")).toBe("Or");
     expect(resourceLabel("mystery")).toBe("mystery");
   });
+
+  it("names the builder base resources, never the raw keys", () => {
+    expect(resourceLabel("builder_gold")).toBe("Or des ouvriers");
+    expect(resourceLabel("builder_elixir")).toBe("Élixir des ouvriers");
+  });
 });

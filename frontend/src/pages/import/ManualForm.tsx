@@ -138,7 +138,8 @@ function count(text: string): number | null {
 
 /** A gold pass reduction, 0 to 99 percent. */
 function reduction(text: string): number {
-  const value = count(text);
+  const trimmed = text.trim();
+  const value = INTEGER.test(trimmed) ? Number(trimmed) : null;
   if (value === null || value > 99) {
     throw new DraftError(fr.manual.goldPassPercent);
   }
@@ -404,6 +405,7 @@ export function ManualForm({ villageId }: { villageId: string | null }) {
       )}
       {!readFailed && (
         <form
+          noValidate
           className="space-y-6"
           onSubmit={(event) => {
             event.preventDefault();
